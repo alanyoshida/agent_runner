@@ -1,0 +1,11 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "frente": "factory.graph.build:graph"
+  },
+  "env": {
+    "LANGSMITH_TRACING": "false",
+    "LANGCHAIN_TRACING_V2": "false",
+    "BG_JOB_TIMEOUT_SECS": "86400"
+  }
+}

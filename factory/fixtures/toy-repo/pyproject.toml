@@ -1,0 +1,9 @@
+[project]
+name = "todo"
+version = "0.1.0"
+description = "CLI simples de lista de tarefas"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,36 @@
+[project]
+name = "factory"
+version = "0.1.0"
+description = "Fábrica de software v0: uma frente de trabalho (propose → aprovação → apply → revisão) como grafo LangGraph"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "httpx>=0.28",
+    "langgraph>=1.2,<1.3",
+    "langgraph-cli[inmem]>=0.4,<0.5",
+]
+
+[project.scripts]
+factory = "factory.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+norecursedirs = ["fixtures", "runs", ".venv", "probes", ".langgraph_api"]
+filterwarnings = [
+    "ignore::DeprecationWarning:langsmith.*",
+]
+markers = [
+    "docker: precisa do Docker e da imagem do agente da fábrica",
+    "litellm: precisa do gateway LiteLLM da fábrica no ar",
+    "llm: chama um modelo de LLM real e gasta tokens",
+]

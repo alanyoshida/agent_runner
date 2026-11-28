@@ -12,3 +12,10 @@ __pycache__/
 .venv/
 *.egg-info/
 .ruff_cache/
+
+# Fábrica (factory/): configuração do provedor, segredos gerados, execuções e estado do langgraph dev
+factory/.env
+factory/.secrets.env
+factory/runs/
+.langgraph_api/
+factory/probes/out/

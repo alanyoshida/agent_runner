@@ -1,0 +1,55 @@
+# Configuração do gateway LiteLLM da fábrica.
+# A chave real do provedor vem do ambiente do container (factory/.env) e só existe aqui.
+# Cada papel tem um alias; o compose resolve o modelo e o preço de cada um (próprio ou do provedor).
+model_list:
+  - model_name: factory-dev
+    litellm_params:
+      model: os.environ/LLM_DEV_MODEL
+      api_key: os.environ/LLM_PROVIDER_API_KEY
+      api_base: os.environ/LLM_PROVIDER_API_BASE
+    # Sem preço, o gasto fica zero e o orçamento da chave virtual não corta nada.
+    model_info:
+      input_cost_per_token: os.environ/LLM_DEV_INPUT_COST_PER_TOKEN
+      output_cost_per_token: os.environ/LLM_DEV_OUTPUT_COST_PER_TOKEN
+      cache_read_input_token_cost: os.environ/LLM_CACHE_READ_COST_PER_TOKEN
+
+  - model_name: factory-review
+    litellm_params:
+      model: os.environ/LLM_REVIEW_MODEL
+      api_key: os.environ/LLM_PROVIDER_API_KEY
+      api_base: os.environ/LLM_PROVIDER_API_BASE
+    # Sem preço, o gasto fica zero e o orçamento da chave virtual não corta nada.
+    model_info:
+      input_cost_per_token: os.environ/LLM_REVIEW_INPUT_COST_PER_TOKEN
+      output_cost_per_token: os.environ/LLM_REVIEW_OUTPUT_COST_PER_TOKEN
+      cache_read_input_token_cost: os.environ/LLM_CACHE_READ_COST_PER_TOKEN
+
+  - model_name: factory-product
+    litellm_params:
+      model: os.environ/LLM_PRODUCT_MODEL
+      api_key: os.environ/LLM_PROVIDER_API_KEY
+      api_base: os.environ/LLM_PROVIDER_API_BASE
+    # Sem preço, o gasto fica zero e o orçamento da chave virtual não corta nada.
+    model_info:
+      input_cost_per_token: os.environ/LLM_PRODUCT_INPUT_COST_PER_TOKEN
+      output_cost_per_token: os.environ/LLM_PRODUCT_OUTPUT_COST_PER_TOKEN
+      cache_read_input_token_cost: os.environ/LLM_CACHE_READ_COST_PER_TOKEN
+
+  # Modelo falso para testes: responde sem chamar nenhum provedor.
+  - model_name: mock-model
+    litellm_params:
+      model: openai/mock-model
+      api_key: not-a-real-key
+      mock_response: "pong"
+    model_info:
+      input_cost_per_token: 0.00001
+      output_cost_per_token: 0.00001
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+
+litellm_settings:
+  drop_params: true
+  # Não registrar o conteúdo de prompts e respostas no banco.
+  turn_off_message_logging: true
