@@ -1,0 +1,14 @@
+# Segredos locais
+.env
+spike/.env
+
+# Saída das execuções do spike (workspaces, eventos, relatórios)
+spike/runs/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+.ruff_cache/

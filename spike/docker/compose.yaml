@@ -1,0 +1,59 @@
+# Infraestrutura fixa do spike: gateway LiteLLM + Postgres das chaves virtuais.
+# Os sandboxes são criados por execução pelo orcspike, na rede "orcspike-net".
+#
+#   docker compose --env-file spike/.env -f spike/docker/compose.yaml up -d
+name: orcspike
+
+services:
+  litellm-db:
+    image: postgres:17-alpine@sha256:3540c0362c809df084ffac0ae69fe794515f9de92692f02178bcdce0ef0302ac
+    environment:
+      POSTGRES_DB: litellm
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD:?defina LITELLM_DB_PASSWORD em spike/.env}
+    volumes:
+      - litellm-db:/var/lib/postgresql/data
+    networks: [infra]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm -d litellm"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.83.14-stable@sha256:c81eb79cd4333c6cfe374c0ec929110fd23f0ee5f7fd198855a6fbddc77b83ba
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD}@litellm-db:5432/litellm
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?defina LITELLM_MASTER_KEY em spike/.env}
+      LLM_PROVIDER_MODEL: ${LLM_PROVIDER_MODEL:-}
+      LLM_PROVIDER_API_KEY: ${LLM_PROVIDER_API_KEY:-}
+      LLM_PROVIDER_API_BASE: ${LLM_PROVIDER_API_BASE:-}
+      LLM_INPUT_COST_PER_TOKEN: ${LLM_INPUT_COST_PER_TOKEN:-0}
+      LLM_OUTPUT_COST_PER_TOKEN: ${LLM_OUTPUT_COST_PER_TOKEN:-0}
+      LLM_CACHE_READ_COST_PER_TOKEN: ${LLM_CACHE_READ_COST_PER_TOKEN:-0}
+      STORE_MODEL_IN_DB: "False"
+    volumes:
+      - ./litellm.config.yaml:/app/config.yaml:ro
+    ports:
+      # Só a máquina local alcança o gateway; os sandboxes usam a rede orcspike-net.
+      - "127.0.0.1:${LITELLM_HOST_PORT:-4400}:4000"
+    networks:
+      infra: {}
+      sandbox:
+        aliases: [litellm]
+    depends_on:
+      litellm-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  # Rede do banco: os sandboxes não entram nela.
+  infra: {}
+  # Rede compartilhada com os sandboxes: só o LiteLLM está nela.
+  sandbox:
+    name: orcspike-net
+
+volumes:
+  litellm-db: {}

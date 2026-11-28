@@ -1,0 +1,35 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "autoupdate": false,
+  "share": "disabled",
+  "provider": {
+    "litellm": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LiteLLM (orcspike)",
+      "options": {
+        "baseURL": "{env:ORCSPIKE_LLM_BASE_URL}",
+        "apiKey": "{env:ORCSPIKE_LLM_KEY}"
+      },
+      "models": {
+        "factory-model": { "name": "factory-model", "tool_call": true },
+        "mock-model": { "name": "mock-model", "tool_call": true }
+      }
+    }
+  },
+  "enabled_providers": ["litellm"],
+  "model": "litellm/{env:ORCSPIKE_MODEL}",
+  "small_model": "litellm/{env:ORCSPIKE_MODEL}",
+  "permission": {
+    "read": "allow",
+    "edit": "allow",
+    "glob": "allow",
+    "grep": "allow",
+    "list": "allow",
+    "bash": "allow",
+    "task": "allow",
+    "external_directory": "allow",
+    "todowrite": "allow",
+    "webfetch": "allow",
+    "question": "allow"
+  }
+}
