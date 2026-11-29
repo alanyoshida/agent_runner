@@ -19,3 +19,6 @@ factory/.secrets.env
 factory/runs/
 .langgraph_api/
 factory/probes/out/
+factory/repos.toml
+factory/panel/node_modules/
+factory/panel/dist/

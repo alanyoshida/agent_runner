@@ -88,7 +88,9 @@ def to_markdown(r: dict[str, Any]) -> str:
         lines.append(f"- Correção trivial: {t.get('status')}" + (f" ({t.get('detail')})" if t.get("detail") else ""))
     if r.get("decisoes_humanas"):
         lines += ["", "## Decisões humanas", ""]
-        lines += [f"- {d.get('interrupcao')}: {json.dumps(d.get('resposta'), ensure_ascii=False)}" for d in r["decisoes_humanas"]]
+        lines += [f"- {d.get('interrupcao')}: {json.dumps(d.get('resposta'), ensure_ascii=False)}"
+                  f" — por **{d.get('autor') or 'local'}**" + (f", em {d['quando']}" if d.get("quando") else "")
+                  for d in r["decisoes_humanas"]]
     return "\n".join(lines) + "\n"
 
 

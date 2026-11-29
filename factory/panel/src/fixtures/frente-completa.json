@@ -1,0 +1,1823 @@
+[
+ {
+  "type": "event",
+  "event_id": "1",
+  "seq": 1,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "by": "ana",
+    "event": "started",
+    "run_id": "run-1"
+   },
+   "namespace": [],
+   "timestamp": 1767268801000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "2",
+  "seq": 2,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "running",
+    "run_id": "run-1"
+   },
+   "namespace": [],
+   "timestamp": 1767268802000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "3",
+  "seq": 3,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-1",
+    "name": "validar_entrada",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268803000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "4",
+  "seq": 4,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-1",
+    "name": "validar_entrada",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268804000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "5",
+  "seq": 5,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-2",
+    "name": "provisionar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268805000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "6",
+  "seq": 6,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-2",
+    "name": "provisionar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268806000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "7",
+  "seq": 7,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-3",
+    "name": "dev_preparar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268807000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "8",
+  "seq": 8,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-3",
+    "name": "dev_preparar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268808000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "9",
+  "seq": 9,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-4",
+    "name": "dev_enviar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268809000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "10",
+  "seq": 10,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-4",
+    "name": "dev_enviar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268810000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "11",
+  "seq": 11,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-5",
+    "name": "dev_acompanhar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268811000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "12",
+  "seq": 12,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "texto",
+    "etapa": "propose",
+    "texto": "Vou trabalhar na etapa propose."
+   },
+   "namespace": [],
+   "timestamp": 1767268812000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "13",
+  "seq": 13,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "tokens",
+    "etapa": "propose",
+    "tokens": {
+     "input": 1200,
+     "output": 340,
+     "reasoning": 0,
+     "cache_read": 800,
+     "cache_write": 0
+    }
+   },
+   "namespace": [],
+   "timestamp": 1767268813000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "14",
+  "seq": 14,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "ferramenta",
+    "etapa": "propose",
+    "ferramenta": "bash"
+   },
+   "namespace": [],
+   "timestamp": 1767268814000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "15",
+  "seq": 15,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-5",
+    "name": "dev_acompanhar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268815000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "16",
+  "seq": 16,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-6",
+    "name": "produto_responder",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268816000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "17",
+  "seq": 17,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-6",
+    "name": "produto_responder",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268817000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "18",
+  "seq": 18,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-7",
+    "name": "humano_pergunta",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268818000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "19",
+  "seq": 19,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-7",
+    "name": "humano_pergunta",
+    "error": null,
+    "event": "result",
+    "interrupts": [
+     "intr-1"
+    ]
+   },
+   "namespace": [],
+   "timestamp": 1767268819000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "20",
+  "seq": 20,
+  "method": "input.requested",
+  "params": {
+   "data": {
+    "payload": {
+     "tipo": "pergunta",
+     "acoes": [
+      {
+       "id": "responder",
+       "campos": [
+        {
+         "nome": "pergunta_2",
+         "tipo": "escolha",
+         "opcoes": [
+          "Sim",
+          "Não"
+         ],
+         "rotulo": "Pode editar uma tarefa concluída?",
+         "obrigatorio": true,
+         "texto_livre": false
+        },
+        {
+         "nome": "pergunta_3",
+         "tipo": "texto",
+         "rotulo": "Qual o prefixo do identificador?",
+         "obrigatorio": true,
+         "texto_livre": true
+        }
+       ],
+       "rotulo": "Responder",
+       "resposta": {},
+       "campos_em": "respostas"
+      }
+     ],
+     "exemplo": {
+      "respostas": [
+       [
+        "Sim"
+       ],
+       [
+        "sua resposta"
+       ]
+      ]
+     },
+     "contexto": {
+      "etapa": "propose",
+      "change": null,
+      "perguntas": [
+       {
+        "fonte": "item",
+        "numero": 1,
+        "opcoes": [
+         "Três",
+         "Cinco"
+        ],
+        "citacao": "o item fala em três níveis",
+        "pergunta": "Quantos níveis de prioridade?",
+        "resposta": [
+         "Três"
+        ],
+        "situacao": "respondida pelo Agente de Produto",
+        "aceita_texto_livre": true
+       },
+       {
+        "numero": 2,
+        "opcoes": [
+         "Sim",
+         "Não"
+        ],
+        "pergunta": "Pode editar uma tarefa concluída?",
+        "situacao": "aguardando você",
+        "motivo_escalada": "o item não diz",
+        "aceita_texto_livre": false
+       },
+       {
+        "numero": 3,
+        "opcoes": [],
+        "pergunta": "Qual o prefixo do identificador?",
+        "situacao": "aguardando você",
+        "motivo_escalada": "o item não diz",
+        "aceita_texto_livre": true
+       }
+      ]
+     },
+     "respostas_aceitas": "{\"respostas\": [[...], ...]}: uma lista por pergunta 'aguardando você', na ordem (números 2, 3); cada lista tem os rótulos das opções escolhidas ou um texto livre, quando a pergunta aceita."
+    },
+    "interrupt_id": "intr-1"
+   },
+   "namespace": [],
+   "timestamp": 1767268820000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "21",
+  "seq": 21,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "interrupted",
+    "run_id": "run-1"
+   },
+   "namespace": [],
+   "timestamp": 1767268821000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "22",
+  "seq": 22,
+  "method": "input.answered",
+  "params": {
+   "data": {
+    "by": "ana",
+    "interrupt_ids": [
+     "intr-1"
+    ]
+   },
+   "namespace": [],
+   "timestamp": 1767268822000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "23",
+  "seq": 23,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "by": "ana",
+    "event": "started",
+    "run_id": "run-2"
+   },
+   "namespace": [],
+   "timestamp": 1767268823000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "24",
+  "seq": 24,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "running",
+    "run_id": "run-2"
+   },
+   "namespace": [],
+   "timestamp": 1767268824000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "25",
+  "seq": 25,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-7",
+    "name": "humano_pergunta",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268825000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "26",
+  "seq": 26,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-7",
+    "name": "humano_pergunta",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268826000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "27",
+  "seq": 27,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-8",
+    "name": "dev_responder",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268827000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "28",
+  "seq": 28,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-8",
+    "name": "dev_responder",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268828000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "29",
+  "seq": 29,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-9",
+    "name": "dev_acompanhar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268829000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "30",
+  "seq": 30,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "texto",
+    "etapa": "propose",
+    "texto": "Vou trabalhar na etapa propose."
+   },
+   "namespace": [],
+   "timestamp": 1767268830000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "31",
+  "seq": 31,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "tokens",
+    "etapa": "propose",
+    "tokens": {
+     "input": 1200,
+     "output": 340,
+     "reasoning": 0,
+     "cache_read": 800,
+     "cache_write": 0
+    }
+   },
+   "namespace": [],
+   "timestamp": 1767268831000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "32",
+  "seq": 32,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "ferramenta",
+    "etapa": "propose",
+    "ferramenta": "bash"
+   },
+   "namespace": [],
+   "timestamp": 1767268832000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "33",
+  "seq": 33,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-9",
+    "name": "dev_acompanhar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268833000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "34",
+  "seq": 34,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-10",
+    "name": "commit",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268834000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "35",
+  "seq": 35,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-10",
+    "name": "commit",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268835000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "36",
+  "seq": 36,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-11",
+    "name": "produto_prerevisao",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268836000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "37",
+  "seq": 37,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-11",
+    "name": "produto_prerevisao",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268837000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "38",
+  "seq": 38,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-12",
+    "name": "humano_specs",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268838000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "39",
+  "seq": 39,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-12",
+    "name": "humano_specs",
+    "error": null,
+    "event": "result",
+    "interrupts": [
+     "intr-2"
+    ]
+   },
+   "namespace": [],
+   "timestamp": 1767268839000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "40",
+  "seq": 40,
+  "method": "input.requested",
+  "params": {
+   "data": {
+    "payload": {
+     "tipo": "aprovacao_specs",
+     "acoes": [
+      {
+       "id": "aprovar",
+       "campos": [],
+       "rotulo": "Aprovar",
+       "resposta": {
+        "decisao": "aprovar"
+       }
+      },
+      {
+       "id": "ajustar",
+       "campos": [
+        {
+         "nome": "orientacao",
+         "tipo": "texto",
+         "rotulo": "O que mudar nas specs",
+         "obrigatorio": true
+        }
+       ],
+       "rotulo": "Ajustar",
+       "resposta": {
+        "decisao": "ajustar"
+       }
+      },
+      {
+       "id": "rejeitar",
+       "campos": [],
+       "rotulo": "Rejeitar",
+       "resposta": {
+        "decisao": "rejeitar"
+       }
+      }
+     ],
+     "exemplo": {
+      "decisao": "aprovar"
+     },
+     "contexto": {
+      "pasta": "/fabrica/runs/f20260101-exemplo/workspace/openspec/changes/add-done-command",
+      "specs": {
+       "specs/todo-cli/spec.md": "# Spec Delta\n\n## Purpose\n\nComandos de linha de comando para gerenciar a lista de tarefas do usuário.\n\n## ADDED Requirements\n\n### Requirement: Marcar tarefa como concluída\nO CLI SHALL marcar como concluída a tarefa com o id informado.\n\n#### Scenario: Id existente\n- **WHEN** o usuário executa `done 1`\n- **THEN** a tarefa 1 passa a aparecer como `[x]`\n"
+      },
+      "change": "add-done-command",
+      "proposal": "# Proposal\n\n## Why\n\nO CLI não registra tarefas concluídas.\n\n## What Changes\n\n- Novo comando `done <id>`.\n\n## Capabilities\n\n### New Capabilities\n\n- `todo-cli`: comandos do CLI de tarefas.\n\n### Modified Capabilities\n\nNenhuma.\n\n## Impact\n\n`todo/cli.py`.\n",
+      "artefatos": [
+       "design.md",
+       "proposal.md",
+       "specs/todo-cli/spec.md",
+       "tasks.md"
+      ],
+      "prerevisao": {
+       "cause": "",
+       "verdict": "alinhada",
+       "divergences": []
+      }
+     },
+     "respostas_aceitas": [
+      "{\"decisao\": \"aprovar\"}",
+      "{\"decisao\": \"ajustar\", \"orientacao\": \"o que mudar\"}",
+      "{\"decisao\": \"rejeitar\"}"
+     ]
+    },
+    "interrupt_id": "intr-2"
+   },
+   "namespace": [],
+   "timestamp": 1767268840000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "41",
+  "seq": 41,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "interrupted",
+    "run_id": "run-2"
+   },
+   "namespace": [],
+   "timestamp": 1767268841000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "42",
+  "seq": 42,
+  "method": "input.answered",
+  "params": {
+   "data": {
+    "by": "ana",
+    "interrupt_ids": [
+     "intr-2"
+    ]
+   },
+   "namespace": [],
+   "timestamp": 1767268842000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "43",
+  "seq": 43,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "by": "ana",
+    "event": "started",
+    "run_id": "run-3"
+   },
+   "namespace": [],
+   "timestamp": 1767268843000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "44",
+  "seq": 44,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "running",
+    "run_id": "run-3"
+   },
+   "namespace": [],
+   "timestamp": 1767268844000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "45",
+  "seq": 45,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-12",
+    "name": "humano_specs",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268845000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "46",
+  "seq": 46,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-12",
+    "name": "humano_specs",
+    "error": null,
+    "event": "result",
+    "interrupts": [
+     "intr-3"
+    ]
+   },
+   "namespace": [],
+   "timestamp": 1767268846000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "47",
+  "seq": 47,
+  "method": "input.requested",
+  "params": {
+   "data": {
+    "payload": {
+     "tipo": "aprovacao_specs",
+     "acoes": [
+      {
+       "id": "aprovar",
+       "campos": [],
+       "rotulo": "Aprovar",
+       "resposta": {
+        "decisao": "aprovar"
+       }
+      },
+      {
+       "id": "ajustar",
+       "campos": [
+        {
+         "nome": "orientacao",
+         "tipo": "texto",
+         "rotulo": "O que mudar nas specs",
+         "obrigatorio": true
+        }
+       ],
+       "rotulo": "Ajustar",
+       "resposta": {
+        "decisao": "ajustar"
+       }
+      },
+      {
+       "id": "rejeitar",
+       "campos": [],
+       "rotulo": "Rejeitar",
+       "resposta": {
+        "decisao": "rejeitar"
+       }
+      }
+     ],
+     "exemplo": {
+      "decisao": "aprovar"
+     },
+     "contexto": {
+      "pasta": "/fabrica/runs/f20260101-exemplo/workspace/openspec/changes/add-done-command",
+      "specs": {
+       "specs/todo-cli/spec.md": "# Spec Delta\n\n## Purpose\n\nComandos de linha de comando para gerenciar a lista de tarefas do usuário.\n\n## ADDED Requirements\n\n### Requirement: Marcar tarefa como concluída\nO CLI SHALL marcar como concluída a tarefa com o id informado.\n\n#### Scenario: Id existente\n- **WHEN** o usuário executa `done 1`\n- **THEN** a tarefa 1 passa a aparecer como `[x]`\n"
+      },
+      "change": "add-done-command",
+      "proposal": "# Proposal\n\n## Why\n\nO CLI não registra tarefas concluídas.\n\n## What Changes\n\n- Novo comando `done <id>`.\n\n## Capabilities\n\n### New Capabilities\n\n- `todo-cli`: comandos do CLI de tarefas.\n\n### Modified Capabilities\n\nNenhuma.\n\n## Impact\n\n`todo/cli.py`.\n",
+      "artefatos": [
+       "design.md",
+       "proposal.md",
+       "specs/todo-cli/spec.md",
+       "tasks.md"
+      ],
+      "prerevisao": {
+       "cause": "",
+       "verdict": "alinhada",
+       "divergences": []
+      }
+     },
+     "resposta_recusada": "responda com {\"decisao\": ...}, sendo decisao uma de: aprovar, ajustar, rejeitar",
+     "respostas_aceitas": [
+      "{\"decisao\": \"aprovar\"}",
+      "{\"decisao\": \"ajustar\", \"orientacao\": \"o que mudar\"}",
+      "{\"decisao\": \"rejeitar\"}"
+     ]
+    },
+    "interrupt_id": "intr-3"
+   },
+   "namespace": [],
+   "timestamp": 1767268847000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "48",
+  "seq": 48,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "interrupted",
+    "run_id": "run-3"
+   },
+   "namespace": [],
+   "timestamp": 1767268848000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "49",
+  "seq": 49,
+  "method": "input.answered",
+  "params": {
+   "data": {
+    "by": "bruno",
+    "interrupt_ids": [
+     "intr-3"
+    ]
+   },
+   "namespace": [],
+   "timestamp": 1767268849000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "50",
+  "seq": 50,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "by": "bruno",
+    "event": "started",
+    "run_id": "run-4"
+   },
+   "namespace": [],
+   "timestamp": 1767268850000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "51",
+  "seq": 51,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "running",
+    "run_id": "run-4"
+   },
+   "namespace": [],
+   "timestamp": 1767268851000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "52",
+  "seq": 52,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-12",
+    "name": "humano_specs",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268852000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "53",
+  "seq": 53,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-12",
+    "name": "humano_specs",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268853000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "54",
+  "seq": 54,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-13",
+    "name": "dev_preparar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268854000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "55",
+  "seq": 55,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-13",
+    "name": "dev_preparar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268855000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "56",
+  "seq": 56,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-14",
+    "name": "dev_enviar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268856000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "57",
+  "seq": 57,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-14",
+    "name": "dev_enviar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268857000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "58",
+  "seq": 58,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-15",
+    "name": "dev_acompanhar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268858000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "59",
+  "seq": 59,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "texto",
+    "etapa": "apply",
+    "texto": "Vou trabalhar na etapa apply."
+   },
+   "namespace": [],
+   "timestamp": 1767268859000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "60",
+  "seq": 60,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "tokens",
+    "etapa": "apply",
+    "tokens": {
+     "input": 1200,
+     "output": 340,
+     "reasoning": 0,
+     "cache_read": 800,
+     "cache_write": 0
+    }
+   },
+   "namespace": [],
+   "timestamp": 1767268860000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "61",
+  "seq": 61,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "ferramenta",
+    "etapa": "apply",
+    "ferramenta": "bash"
+   },
+   "namespace": [],
+   "timestamp": 1767268861000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "62",
+  "seq": 62,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "parada_pedida",
+    "autor": "ana",
+    "autor_id": "id-ana"
+   },
+   "namespace": [],
+   "timestamp": 1767268862000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "63",
+  "seq": 63,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-15",
+    "name": "dev_acompanhar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268863000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "64",
+  "seq": 64,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-16",
+    "name": "humano_falha",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268864000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "65",
+  "seq": 65,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-16",
+    "name": "humano_falha",
+    "error": null,
+    "event": "result",
+    "interrupts": [
+     "intr-4"
+    ]
+   },
+   "namespace": [],
+   "timestamp": 1767268865000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "66",
+  "seq": 66,
+  "method": "input.requested",
+  "params": {
+   "data": {
+    "payload": {
+     "tipo": "falha_etapa",
+     "acoes": [
+      {
+       "id": "tentar_de_novo",
+       "campos": [
+        {
+         "nome": "orientacao",
+         "tipo": "texto",
+         "rotulo": "Orientação para o agente (opcional)",
+         "obrigatorio": false
+        }
+       ],
+       "rotulo": "Tentar de novo",
+       "resposta": {
+        "decisao": "tentar_de_novo"
+       }
+      },
+      {
+       "id": "abandonar",
+       "campos": [],
+       "rotulo": "Abandonar",
+       "resposta": {
+        "decisao": "abandonar"
+       }
+      }
+     ],
+     "exemplo": {
+      "decisao": "tentar_de_novo",
+      "orientacao": ""
+     },
+     "contexto": {
+      "causa": "interrompida pelo operador",
+      "etapa": "apply",
+      "resultado": "interrompida",
+      "workspace": "/fabrica/runs/f20260101-exemplo/workspace",
+      "orcamento_esgotado": false
+     },
+     "respostas_aceitas": [
+      "{\"decisao\": \"tentar_de_novo\", \"orientacao\": \"(opcional)\"}",
+      "{\"decisao\": \"abandonar\"}"
+     ]
+    },
+    "interrupt_id": "intr-4"
+   },
+   "namespace": [],
+   "timestamp": 1767268866000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "67",
+  "seq": 67,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "interrupted",
+    "run_id": "run-4"
+   },
+   "namespace": [],
+   "timestamp": 1767268867000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "68",
+  "seq": 68,
+  "method": "input.answered",
+  "params": {
+   "data": {
+    "by": "ana",
+    "interrupt_ids": [
+     "intr-4"
+    ]
+   },
+   "namespace": [],
+   "timestamp": 1767268868000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "69",
+  "seq": 69,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "by": "ana",
+    "event": "started",
+    "run_id": "run-5"
+   },
+   "namespace": [],
+   "timestamp": 1767268869000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "70",
+  "seq": 70,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "running",
+    "run_id": "run-5"
+   },
+   "namespace": [],
+   "timestamp": 1767268870000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "71",
+  "seq": 71,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-16",
+    "name": "humano_falha",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268871000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "72",
+  "seq": 72,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-16",
+    "name": "humano_falha",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268872000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "73",
+  "seq": 73,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-17",
+    "name": "dev_preparar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268873000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "74",
+  "seq": 74,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-17",
+    "name": "dev_preparar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268874000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "75",
+  "seq": 75,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-18",
+    "name": "dev_enviar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268875000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "76",
+  "seq": 76,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-18",
+    "name": "dev_enviar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268876000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "77",
+  "seq": 77,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-19",
+    "name": "dev_acompanhar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268877000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "78",
+  "seq": 78,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "texto",
+    "etapa": "apply",
+    "texto": "Vou trabalhar na etapa apply."
+   },
+   "namespace": [],
+   "timestamp": 1767268878000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "79",
+  "seq": 79,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "tokens",
+    "etapa": "apply",
+    "tokens": {
+     "input": 1200,
+     "output": 340,
+     "reasoning": 0,
+     "cache_read": 800,
+     "cache_write": 0
+    }
+   },
+   "namespace": [],
+   "timestamp": 1767268879000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "80",
+  "seq": 80,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "ferramenta",
+    "etapa": "apply",
+    "ferramenta": "bash"
+   },
+   "namespace": [],
+   "timestamp": 1767268880000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "81",
+  "seq": 81,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-19",
+    "name": "dev_acompanhar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268881000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "82",
+  "seq": 82,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-20",
+    "name": "commit",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268882000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "83",
+  "seq": 83,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-20",
+    "name": "commit",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268883000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "84",
+  "seq": 84,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-21",
+    "name": "trivial",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268884000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "85",
+  "seq": 85,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-21",
+    "name": "trivial",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268885000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "86",
+  "seq": 86,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-22",
+    "name": "revisor_preparar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268886000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "87",
+  "seq": 87,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-22",
+    "name": "revisor_preparar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268887000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "88",
+  "seq": 88,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-23",
+    "name": "revisor_enviar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268888000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "89",
+  "seq": 89,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-23",
+    "name": "revisor_enviar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268889000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "90",
+  "seq": 90,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-24",
+    "name": "revisor_acompanhar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268890000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "91",
+  "seq": 91,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "texto",
+    "etapa": "revisao",
+    "texto": "Vou trabalhar na etapa revisao."
+   },
+   "namespace": [],
+   "timestamp": 1767268891000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "92",
+  "seq": 92,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "tokens",
+    "etapa": "revisao",
+    "tokens": {
+     "input": 1200,
+     "output": 340,
+     "reasoning": 0,
+     "cache_read": 800,
+     "cache_write": 0
+    }
+   },
+   "namespace": [],
+   "timestamp": 1767268892000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "93",
+  "seq": 93,
+  "method": "custom",
+  "params": {
+   "data": {
+    "tipo": "ferramenta",
+    "etapa": "revisao",
+    "ferramenta": "bash"
+   },
+   "namespace": [],
+   "timestamp": 1767268893000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "94",
+  "seq": 94,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-24",
+    "name": "revisor_acompanhar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268894000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "95",
+  "seq": 95,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-25",
+    "name": "entregar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268895000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "96",
+  "seq": 96,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-25",
+    "name": "entregar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268896000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "97",
+  "seq": 97,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-26",
+    "name": "encerrar",
+    "event": "start"
+   },
+   "namespace": [],
+   "timestamp": 1767268897000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "98",
+  "seq": 98,
+  "method": "tasks",
+  "params": {
+   "data": {
+    "id": "task-26",
+    "name": "encerrar",
+    "error": null,
+    "event": "result",
+    "interrupts": []
+   },
+   "namespace": [],
+   "timestamp": 1767268898000
+  }
+ },
+ {
+  "type": "event",
+  "event_id": "99",
+  "seq": 99,
+  "method": "lifecycle",
+  "params": {
+   "data": {
+    "event": "completed",
+    "run_id": "run-5"
+   },
+   "namespace": [],
+   "timestamp": 1767268899000
+  }
+ }
+]

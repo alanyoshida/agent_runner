@@ -169,3 +169,131 @@ Na segunda frente, a pré-revisão marcava como "decisão sem fonte" o que o usu
 
 - **Variação:** os dois últimos variam entre rodadas mesmo com temperatura zero. A pré-revisão é uma ajuda à leitura humana, não uma garantia de cobertura.
 - **Custo:** US$ 0,005 nas três chamadas.
+
+# Notas de verificação (change `add-run-server-and-panel`)
+
+Fatos medidos no grupo 1 da change, que decidem partes do design do servidor de execuções. Ambiente: Python 3.14.4, LangGraph 1.2.24, `langgraph-checkpoint-postgres` e psycopg instalados na hora pelo `uv`, Postgres 17, Keycloak 26.4, Caddy 2, Authlib 1.9.10 e joserfc 1.8.0.
+
+As sondas usam as dependências falsas de `tests/graph_support.py`: não sobem sandbox e não gastam tokens.
+
+## 1.1 `stream_events(version="v3")` com o grafo da frente
+
+Sonda: `probes/stream_v3.py`. A frente roda numa thread, do início até a aprovação das specs, e depois até o fim.
+
+- **Forma A (`stream_events(version="v3")`).** O fluxo principal só trouxe eventos `values` e `custom`: 9 eventos até a aprovação (8 `values`, 1 `custom`) e 12 depois dela.
+  - **Início e fim de nó não aparecem**, mesmo com o `TasksTransformer` registrado. Ele entrega os dados só na projeção `run.tasks`, fora do envelope e sem número de sequência.
+  - **`lifecycle` não trouxe nada.** O transformador acompanha subgrafos, e a frente não tem nenhum.
+  - **A interrupção vem no último `values`**, em `params.interrupts`, com identificador e conteúdo.
+  - O `seq` é crescente e sem lacuna, mas recomeça a cada execução.
+  - A chamada emite `LangChainBetaWarning: The v3 streaming protocol on Pregel is experimental`.
+- **Forma B (`stream(stream_mode=["tasks", "custom", "values"])`).** Trouxe tudo o que o painel precisa: início e fim de cada um dos 8 nós até a aprovação, o evento `custom` dentro do `dev_acompanhar` e a interrupção em `values["__interrupt__"]`, com identificador.
+- **Resposta por identificador.** `Command(resume={<id da interrupção>: valor})` retomou a frente, que terminou em "pronta para integrar".
+
+**Decisão (D3): forma B.** A forma A não cumpre o critério do design, porque não entrega início e fim de nó no fluxo de eventos. O envelope do protocolo e o número de sequência por thread ficam por conta do servidor, que já precisava deles para gravar os eventos.
+
+## 1.2 Checkpoint em Postgres entre dois processos
+
+Sonda: `probes/pg_resume.py`, com um Postgres descartável.
+
+- Um processo levou a frente até a aprovação das specs. Outro processo, sobre o mesmo banco, encontrou a mesma interrupção, **com o mesmo identificador**, e a retomou até "pronta para integrar".
+- O `PostgresSaver` síncrono funcionou no Python 3.14, com `setup()` criando as tabelas.
+
+## 1.3 Morte do processo no meio do `dev_acompanhar`
+
+Mesma sonda. O "agente" falso chama `os._exit(42)` dentro do acompanhamento do propose, o que equivale a um `kill -9`: nenhum `finally` roda. Os envios ficam num arquivo, para serem contados depois da morte. Outro processo chama o grafo sem entrada nova.
+
+| `durability` | Último checkpoint gravado | Nó seguinte ao retomar | Envios do propose | Chegou à aprovação |
+|---|---|---|---|---|
+| `async` (padrão) | passo 2, com 4 checkpoints | `dev_preparar` | 1 | sim |
+| `sync` | passo 4, com 6 checkpoints | `dev_acompanhar` | 1 | sim |
+
+- **Com `async`, a morte perdeu os checkpoints de `dev_preparar` e `dev_enviar`**, que já tinham terminado. Em quatro repetições o resultado foi o mesmo em três; numa, não havia checkpoint nenhum a ler antes da retomada. A frente chegou ao fim certo assim mesmo, porque os dois nós refeitos são idempotentes: o contador de envios volta ao valor anterior, a chave de envio sai igual e o driver não reenvia.
+- **Com `sync`, a retomada começa exatamente no nó que morreu.**
+
+**Decisão (D5 e D6): o servidor roda o grafo com `durability="sync"`.** Custa uma escrita síncrona por nó, irrelevante diante de nós que duram minutos, e deixa o estado lido depois de uma queda igual ao que de fato aconteceu.
+
+## 1.4 Parada cooperativa do acompanhamento
+
+Sonda: `probes/stop_follow.py`. O `follow` real acompanha uma sessão ocupada, sem nenhum evento chegando. O protótipo consulta um `should_stop` a cada volta do laço de espera.
+
+| `poll_s` | Atraso entre o pedido e o retorno (5 medidas) |
+|---|---|
+| 0,5 (padrão do driver) | 0,11 a 0,48 s |
+| 0,1 | 0,01 a 0,08 s |
+
+- O atraso é limitado pelo `poll_s`, porque o laço acorda a cada `poll_s` mesmo sem eventos.
+- A sessão recebeu o abort, e o tempo ativo contado até ali foi preservado.
+
+**Decisão (D7): mantida.** A consulta entra no laço do `follow`, ao lado do tempo esgotado.
+
+## 1.5 Login OIDC e fluxo de eventos pelo proxy
+
+Sonda: `probes/auth_sse/`. São três peças: um servidor mínimo com a Authlib e uma rota SSE protegida (`server.py`), um Keycloak 26.4 em `start-dev` com o realm de exemplo `docker/keycloak/factory-dev-realm.json`, e um Caddy com `tls internal` na frente (`Caddyfile`).
+
+- **Authlib no Python 3.14.** O Authorization Code com PKCE (S256) concluiu. O papel de cliente chega no token de acesso, em `resource_access.factory.roles`. A audiência só traz `factory` por causa do mapeador de audiência no cliente; sem ele o `aud` seria `account`.
+- **Papel exigido.** O usuário sem o papel recebeu 403 com o nome do papel e ficou sem sessão.
+- **Sem sessão.** `POST /sse` devolveu 401.
+- **SSE pelo proxy com TLS, medido por um cliente HTTP** (`client.py`): 10 eventos enviados a cada 0,5 s chegaram com atraso máximo de 0,001 s e intervalo de 0,499 a 0,501 s. O Caddy não reteve nada.
+- **SSE num navegador de verdade, direto em `http://127.0.0.1:4420`:** login pela tela do Keycloak, cookie de sessão `Secure`, `HttpOnly` e `SameSite=Lax`, e `fetch` com `POST` lendo o corpo em fluxo. Os 10 eventos chegaram com atraso máximo de 0,001 s.
+
+**Configuração do proxy que funcionou.** O `reverse_proxy` do Caddy sem nenhuma opção de flush: ele já descarrega respostas `text/event-stream` na hora. O uvicorn precisa de `--proxy-headers --forwarded-allow-ips 127.0.0.1`, para montar a URL de retorno do login com o endereço público (`https://localhost:4443/auth/callback`).
+
+**Ainda não conferido.** O navegador **através** do proxy com TLS. O navegador embutido recusou o certificado da autoridade interna do Caddy (`ERR_CERT_AUTHORITY_INVALID`), e aceitar um certificado é decisão de quem usa a máquina. As duas metades foram medidas em separado (navegador direto, cliente HTTP pelo proxy); a combinação fica para uma conferência manual ou para a tarefa 9.2.
+
+**Achados para a implementação:**
+
+- **O log de acesso do uvicorn grava a URL de retorno com `code=` e `state=`.** Foram 5 linhas assim na sonda. A spec proíbe o código de autorização nos logs, então a tarefa 5.5 precisa tirar a query da rota de retorno do log de acesso.
+- **Os cookies do Keycloak são `Secure; SameSite=None` mesmo por http.** Navegadores os aceitam em `127.0.0.1` e `localhost`, que contam como contexto seguro. Fora de loopback, um Keycloak por http quebra o login: o de desenvolvimento só serve na própria máquina.
+- **O `httpx` não devolve cookie `Secure` por http** e recria o jar com a política padrão a cada requisição. O cliente da sonda monta o cabeçalho à mão para o envio do formulário do Keycloak. Os testes do servidor não dependem disso, porque usam um emissor falso.
+- **Emissor.** Em `start-dev`, o emissor do realm segue o endereço usado na requisição. O servidor e o navegador precisam chegar ao Keycloak pelo mesmo endereço.
+
+## Implementação (grupos 2 a 8)
+
+Fatos medidos durante a implementação, além das verificações do grupo 1.
+
+- **Identificador depois de uma resposta recusada.** Quando a frente recusa uma resposta e volta a interromper dentro do mesmo nó, a interrupção nova tem **outro identificador** (o identificador inclui a posição da chamada de `interrupt()` no nó). Retomar com o identificador antigo do mesmo nó também funciona no LangGraph, e substitui a primeira resposta; por isso o servidor só aceita `input.respond` para uma interrupção que a tabela `interrupts` tem como pendente.
+- **Authlib e log.** A Authlib registra o `code_verifier` do PKCE em DEBUG (`authlib.integrations.base_client.sync_app`). O servidor mantém `authlib`, `httpx`, `httpx2`, `httpcore` e `httpcore2` em WARNING e tira a query do log de acesso. O teste que força a falha na troca do código inspeciona o log em DEBUG.
+- **Authlib e `httpx2`.** Com o `httpx2` instalado (ele vem com o `langgraph-sdk`), a Authlib usa esse cliente, e um transporte do `httpx` não serve nele. O emissor OIDC falso dos testes é um servidor HTTP em loopback.
+- **Fluxo de eventos.** Um assinante parado em espera recebe um evento novo em menos de 0,5 s (teste `test_reconnect_since_a_sequence...`). A reconexão com `since=40`, com 80 eventos chegando durante a reabertura, entrega de 41 a 120 sem repetição e sem lacuna.
+- **Parada de etapa pelo servidor.** O cancelamento durante o apply leva à interrupção `falha_etapa` em menos de 5 s, medido de ponta a ponta pela API (pedido HTTP, registro em memória, driver falso, checkpoint, evento).
+- **Painel num navegador.** Com `probes/panel_demo.py` (servidor de verdade, agente de mentira) e o Keycloak de desenvolvimento, no navegador embutido do aplicativo: login pela tela do Keycloak, início de uma frente, progresso chegando ao vivo, aprovação das specs pelo formulário, interrupção do apply com confirmação e a decisão de falha de etapa com a causa "interrompida pelo operador" em 3 s. Reabrir a execução reconstruiu os nós e o progresso desde o início. Todas as requisições do painel foram para `127.0.0.1:4420`; a política de conteúdo `default-src 'self'` não bloqueou nada.
+- **Desenho do grafo.** Com todas as arestas no cálculo, o layout do `dagre` ficou ilegível: quase todo nó tem saída para `encerrar` e `humano_falha`. O painel calcula o layout sem as arestas de chegada desses nós (menos uma) e as desenha apagadas.
+
+### Ambiente real (tarefas 7.6, 9.1 e 9.3), em 29/11/2026
+
+Rodado a partir do worktree, com o gateway que já estava no ar (porta 4410), a imagem `orcfactory-agent:0.1`, o `mock-model` e o `factory/.env` e o `factory/.secrets.env` copiados do checkout principal. O Postgres do servidor e o Keycloak de desenvolvimento subiram por `docker run`, com a mesma imagem, as mesmas variáveis e o mesmo arquivo de realm do `compose.yaml`, porque o projeto compose `orcfactory` é um só na máquina e subir a partir do worktree recriaria o LiteLLM em uso.
+
+- **9.1, `probes/server_e2e.py`.** Passou inteira. Sem token, 401; com o token de `bruno` (sem o papel), 403; caminho livre no lugar do nome do repositório, 400. A frente chegou a `falha_etapa` ("nenhuma change nova no workspace") em 14 s. Com o servidor derrubado, o sandbox continuou `running`; depois da subida, a interrupção seguia pendente com o **mesmo** identificador. "Tentar de novo" mandou a retomada na mesma sessão do agente (2 mensagens de usuário) e voltou a interromper com identificador **novo**. "Abandonar" terminou em `falha`, sem sandbox e sem chave ativa; o relatório, lido pela API, atribui as duas decisões a `ana`, e o repositório ficou só com a `main`.
+- **7.6, comandos do README como escritos.** `factory serve init` acrescentou só as duas chaves que faltavam em `.secrets.env`. Com as três variáveis `FACTORY_OIDC_*` no `.env`, o `repos.toml` com o repositório de exemplo e `FACTORY_MODEL_MODE=mock-model`, o `factory serve` subiu em 4420 e o bloco de `curl` do README, extraído do arquivo e executado sem alteração, criou a thread, iniciou a frente, mostrou `interrupted` com `falha_etapa` em 18 s (com o `FACTORY_MAX_RESUMES` do `.env`), recebeu 21 eventos pelo fluxo e encerrou com "abandonar" (`idle`, `final_state` `falha`, relatório em 200 com "por **ana**"). Dois desvios do texto: o repositório de exemplo ficou fora de `/tmp`, e o Postgres escutou em 4421 por `docker run` em vez do `gateway up`.
+- **Encerramento demora com gasto zero.** Entre o "abandonar" e a thread sair de `busy` passaram 49 s. O nó `encerrar` espera o gasto assentar no gateway (`settled_spend`, até 20 s por chave), e uma chave com gasto zero espera o prazo inteiro; com o `mock-model` as três ficam em zero. Vem da v0 e vale também no `langgraph dev`. O README passou a avisar.
+- **`FACTORY_SESSION_KEY` só vem do arquivo.** A chave das sessões é lida apenas de `.secrets.env`, não do ambiente do processo; a URL do banco e as variáveis OIDC aceitam os dois.
+- **9.3, convivência.** `probes/devserver_e2e.py` passou com o `langgraph dev` do worktree (interrupção em 8 s, sandbox de pé com o servidor parado, mesma interrupção depois da subida, retomada na mesma sessão, abandono sem sandbox e sem chave). A suíte completa, com Docker, gateway, Postgres e Keycloak e sem os testes `llm` (que gastam tokens do modelo real), deu **213 aprovados** em 7 min 42 s.
+
+### O que ainda não foi verificado
+
+- **1.5, navegador através do proxy com TLS.** Segue pendente; a tarefa 9.2 cobre.
+- **5.6, pelo `factory keycloak up`.** O login contra o Keycloak 26.4 com o realm de exemplo passa (`tests/server/test_keycloak.py`, na suíte completa acima) e o texto do README foi seguido na 7.6, mas com o container subido por `docker run`. Falta subir pelo comando, a partir do checkout principal.
+- **9.2, modelo real pelo painel.** Depende de uma pessoa num navegador comum, atrás do proxy com TLS.
+
+### Cenários das specs e onde são conferidos (tarefa 9.4)
+
+Os 81 cenários das quatro specs foram conferidos um a um contra os testes, por uma leitura independente da minha (um subagente sem acesso ao que eu achava coberto). O resultado da primeira passada: 68 com teste que afirma o THEN, 11 parciais, 2 só com verificação manual, nenhum sem nada. As 13 lacunas foram fechadas com teste; uma delas era defeito de verdade.
+
+- **Defeito encontrado: o painel apagava o rascunho de uma resposta recusada.** A spec do painel pede que o preenchido fique no formulário quando a frente recusa a resposta. O teste antigo usava um componente de apoio que nunca limpava o rascunho e passava por construção. Na tela de verdade (`RunView`), o rascunho era limpo sempre que a pendência mudava sem recusa, e entre a resposta e a volta do servidor a pendência fica vazia: o formulário voltava em branco. Corrigido (só limpa quando chega uma decisão nova que não é recusa) e coberto por `RunView.test.tsx`, que falhava antes da correção.
+- **Depois das lacunas fechadas:** 218 testes de Python aprovados (209 na rodada sem Docker nem gateway, mais os 9 de Docker e gateway aprovados na rodada completa anterior, que não mudaram), 45 do painel, `tsc` e `npm run build` sem erro, e a `devserver_e2e.py` rodada de novo.
+- **Teste intermitente no servidor.** O das pendências iniciava duas frentes juntas e afirmava a ordem da lista, que vem da pendência mais antiga para a mais nova; falhou uma vez na rodada completa. Agora espera a primeira pausar antes de iniciar a segunda.
+- **Teste intermitente no painel.** O de início de frente escolhia o repositório antes de a lista chegar e falhava em cerca de uma rodada a cada três. Agora espera a opção aparecer; 12 rodadas seguidas sem falha.
+
+| Capacidade | Cenários | Onde são conferidos |
+|---|---|---|
+| `run-server` | 29 | `tests/server/test_api.py`, `test_executor.py`, `test_events.py`, `test_store.py` e `tests/test_config.py`. Acrescentados nesta conferência: a mesma sessão do agente no acompanhamento refeito depois do reinício; a segunda instância subida pelo comando sai com código 2 sem retomar nem acompanhar nada; o comando `factory serve init` (antes só a função era testada) |
+| `operator-auth` | 19 | `tests/server/test_auth.py` (emissor falso), `test_keycloak.py` (Keycloak de desenvolvimento) e `test_api.py`. Acrescentados: a sessão que vence com o formulário aberto (401, pendência intacta, resposta aceita depois de sessão nova); o endereço de escuta e o `forwarded_allow_ips` que chegam ao `uvicorn`; o filtro do log de acesso instalado junto com a aplicação |
+| `operator-panel` | 19 | `panel/src/components/components.test.tsx`, `RunView.test.tsx`, `reducer.test.ts`, `form.test.ts`, `origem.test.ts` e, do lado do servidor, `test_api.py` (política de conteúdo, servidor sem o painel). Acrescentados: a tela da execução inteira com o fluxo simulado (abre do início, reabre do último evento sem repetir, rascunho da recusada, botão de interromper ligado ao cancelamento, relatório da frente pronta para integrar), a navegação depois de iniciar, as divergências da pré-revisão, a escolha com texto livre e a varredura do código por endereços de outra origem |
+| `front-graph` (delta) | 14 | `tests/test_graph.py` e `tests/test_session.py`. Acrescentados: a interrupção durante o propose e os tokens no registro da etapa interrompida |
+
+O que continua sem teste automatizado, por depender de ambiente:
+
+- **Reinício durante uma etapa, com agente real.** O teste usa o driver falso. A sonda `server_e2e.py` derruba o servidor durante uma pausa, não no meio de uma etapa: com o `mock-model` a etapa dura poucos segundos. (A versão anterior desta tabela dizia que a sonda cobria; não cobre.)
+- **Só alcançável da própria máquina.** Conferido pelo endereço que o servidor passa ao `uvicorn`, não por uma tentativa de conexão de outra máquina.
+- **Requisições só para a origem do servidor, num navegador.** Conferido pela política de conteúdo, pela varredura do código e, à mão, no navegador com o servidor de demonstração; com o modelo real, tarefa 9.2.
+- **Operação sem identidade no `langgraph dev`.** Conferido pela `devserver_e2e.py`, que passou a registrar o autor: as duas decisões saíram com `local`.

@@ -238,3 +238,51 @@ def test_progress_reports_tool_name(tmp_path):
     d.send(SID, "k", "faça")
     d.follow("apply", SID, check=ok, timeout_active_s=10, expect_send_key="k")
     assert {"etapa": "apply", "tipo": "ferramenta", "ferramenta": "bash"} in seen
+
+
+# --- interrupção pelo operador (change add-run-server-and-panel, 3.3) ------------------------------
+
+def test_stop_request_aborts_and_keeps_counters(tmp_path):
+    api = FakeAPI([[("busy",), tool(1), tokens(1, 100)]])
+    d = driver(api, tmp_path, clock=FakeClock(step=1.0), recheck_s=1000)
+    d.send(SID, "k", "faça")
+    answers = iter([False, False, True])
+    result = d.follow("apply", SID, check=ok, timeout_active_s=1000, expect_send_key="k", should_stop=lambda: next(answers))
+    assert result.outcome is Outcome.STOPPED and result.detail == "interrompida pelo operador"
+    assert api.aborted == [SID]
+    assert result.counters.tool_calls == 1 and result.counters.tokens["input"] == 100
+    assert result.counters.active_s > 0
+
+
+def test_stop_request_returns_soon_with_real_clock(tmp_path):
+    import threading
+    import time
+
+    api = FakeAPI([[("busy",)]])
+    d = SessionDriver(api, tmp_path / "events.jsonl", poll_s=0.05, recheck_s=1000)
+    d.send(SID, "k", "faça")
+    stop = threading.Event()
+    threading.Timer(0.2, stop.set).start()
+    started = time.monotonic()
+    result = d.follow("apply", SID, check=ok, timeout_active_s=1000, expect_send_key="k", should_stop=stop.is_set)
+    elapsed = time.monotonic() - started
+    assert result.outcome is Outcome.STOPPED and api.aborted == [SID]
+    assert 0.2 <= elapsed < 1.0
+    assert 0.15 < result.counters.active_s < 1.0
+
+
+def test_stopped_step_is_not_resumed(tmp_path):
+    api = FakeAPI([[("busy",)]])
+    d = driver(api, tmp_path, clock=FakeClock(step=1.0), recheck_s=1000)
+    d.send(SID, "k", "faça")
+    result = d.run("apply", SID, send_key="k", check=fail, timeout_active_s=1000, max_resumes=2, should_stop=lambda: True)
+    assert result.outcome is Outcome.STOPPED and result.counters.resumes == 0
+    assert len(api.sent) == 1
+
+
+def test_without_stop_request_nothing_changes(tmp_path):
+    api = FakeAPI([DONE])
+    d = driver(api, tmp_path)
+    d.send(SID, "k", "faça")
+    result = d.follow("apply", SID, check=ok, timeout_active_s=10, expect_send_key="k", should_stop=lambda: False)
+    assert result.outcome is Outcome.COMPLETED and api.aborted == []

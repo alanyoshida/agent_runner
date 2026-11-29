@@ -1,0 +1,311 @@
+{
+ "pergunta": {
+  "tipo": "pergunta",
+  "acoes": [
+   {
+    "id": "responder",
+    "campos": [
+     {
+      "nome": "pergunta_2",
+      "tipo": "escolha",
+      "opcoes": [
+       "Sim",
+       "Não"
+      ],
+      "rotulo": "Pode editar uma tarefa concluída?",
+      "obrigatorio": true,
+      "texto_livre": false
+     },
+     {
+      "nome": "pergunta_3",
+      "tipo": "texto",
+      "rotulo": "Qual o prefixo do identificador?",
+      "obrigatorio": true,
+      "texto_livre": true
+     }
+    ],
+    "rotulo": "Responder",
+    "resposta": {},
+    "campos_em": "respostas"
+   }
+  ],
+  "exemplo": {
+   "respostas": [
+    [
+     "Sim"
+    ],
+    [
+     "sua resposta"
+    ]
+   ]
+  },
+  "contexto": {
+   "etapa": "propose",
+   "change": null,
+   "perguntas": [
+    {
+     "fonte": "item",
+     "numero": 1,
+     "opcoes": [
+      "Três",
+      "Cinco"
+     ],
+     "citacao": "o item fala em três níveis",
+     "pergunta": "Quantos níveis de prioridade?",
+     "resposta": [
+      "Três"
+     ],
+     "situacao": "respondida pelo Agente de Produto",
+     "aceita_texto_livre": true
+    },
+    {
+     "numero": 2,
+     "opcoes": [
+      "Sim",
+      "Não"
+     ],
+     "pergunta": "Pode editar uma tarefa concluída?",
+     "situacao": "aguardando você",
+     "motivo_escalada": "o item não diz",
+     "aceita_texto_livre": false
+    },
+    {
+     "numero": 3,
+     "opcoes": [],
+     "pergunta": "Qual o prefixo do identificador?",
+     "situacao": "aguardando você",
+     "motivo_escalada": "o item não diz",
+     "aceita_texto_livre": true
+    }
+   ]
+  },
+  "respostas_aceitas": "{\"respostas\": [[...], ...]}: uma lista por pergunta 'aguardando você', na ordem (números 2, 3); cada lista tem os rótulos das opções escolhidas ou um texto livre, quando a pergunta aceita."
+ },
+ "aprovacao_specs": {
+  "tipo": "aprovacao_specs",
+  "acoes": [
+   {
+    "id": "aprovar",
+    "campos": [],
+    "rotulo": "Aprovar",
+    "resposta": {
+     "decisao": "aprovar"
+    }
+   },
+   {
+    "id": "ajustar",
+    "campos": [
+     {
+      "nome": "orientacao",
+      "tipo": "texto",
+      "rotulo": "O que mudar nas specs",
+      "obrigatorio": true
+     }
+    ],
+    "rotulo": "Ajustar",
+    "resposta": {
+     "decisao": "ajustar"
+    }
+   },
+   {
+    "id": "rejeitar",
+    "campos": [],
+    "rotulo": "Rejeitar",
+    "resposta": {
+     "decisao": "rejeitar"
+    }
+   }
+  ],
+  "exemplo": {
+   "decisao": "aprovar"
+  },
+  "contexto": {
+   "pasta": "/fabrica/runs/f20260101-exemplo/workspace/openspec/changes/add-done-command",
+   "specs": {
+    "specs/todo-cli/spec.md": "# Spec Delta\n\n## Purpose\n\nComandos de linha de comando para gerenciar a lista de tarefas do usuário.\n\n## ADDED Requirements\n\n### Requirement: Marcar tarefa como concluída\nO CLI SHALL marcar como concluída a tarefa com o id informado.\n\n#### Scenario: Id existente\n- **WHEN** o usuário executa `done 1`\n- **THEN** a tarefa 1 passa a aparecer como `[x]`\n"
+   },
+   "change": "add-done-command",
+   "proposal": "# Proposal\n\n## Why\n\nO CLI não registra tarefas concluídas.\n\n## What Changes\n\n- Novo comando `done <id>`.\n\n## Capabilities\n\n### New Capabilities\n\n- `todo-cli`: comandos do CLI de tarefas.\n\n### Modified Capabilities\n\nNenhuma.\n\n## Impact\n\n`todo/cli.py`.\n",
+   "artefatos": [
+    "design.md",
+    "proposal.md",
+    "specs/todo-cli/spec.md",
+    "tasks.md"
+   ],
+   "prerevisao": {
+    "cause": "",
+    "verdict": "alinhada",
+    "divergences": []
+   }
+  },
+  "respostas_aceitas": [
+   "{\"decisao\": \"aprovar\"}",
+   "{\"decisao\": \"ajustar\", \"orientacao\": \"o que mudar\"}",
+   "{\"decisao\": \"rejeitar\"}"
+  ]
+ },
+ "falha_etapa": {
+  "tipo": "falha_etapa",
+  "acoes": [
+   {
+    "id": "tentar_de_novo",
+    "campos": [
+     {
+      "nome": "orientacao",
+      "tipo": "texto",
+      "rotulo": "Orientação para o agente (opcional)",
+      "obrigatorio": false
+     }
+    ],
+    "rotulo": "Tentar de novo",
+    "resposta": {
+     "decisao": "tentar_de_novo"
+    }
+   },
+   {
+    "id": "abandonar",
+    "campos": [],
+    "rotulo": "Abandonar",
+    "resposta": {
+     "decisao": "abandonar"
+    }
+   }
+  ],
+  "exemplo": {
+   "decisao": "tentar_de_novo",
+   "orientacao": ""
+  },
+  "contexto": {
+   "causa": "interrompida pelo operador",
+   "etapa": "apply",
+   "resultado": "interrompida",
+   "workspace": "/fabrica/runs/f20260101-exemplo/workspace",
+   "orcamento_esgotado": false
+  },
+  "respostas_aceitas": [
+   "{\"decisao\": \"tentar_de_novo\", \"orientacao\": \"(opcional)\"}",
+   "{\"decisao\": \"abandonar\"}"
+  ]
+ },
+ "revisao_esgotada": {
+  "tipo": "revisao_esgotada",
+  "acoes": [
+   {
+    "id": "aceitar",
+    "campos": [],
+    "rotulo": "Aceitar como está",
+    "resposta": {
+     "decisao": "aceitar"
+    }
+   },
+   {
+    "id": "mais_uma_volta",
+    "campos": [
+     {
+      "nome": "orientacao",
+      "tipo": "texto",
+      "rotulo": "O que priorizar na correção",
+      "obrigatorio": true
+     }
+    ],
+    "rotulo": "Mais uma volta",
+    "resposta": {
+     "decisao": "mais_uma_volta"
+    }
+   },
+   {
+    "id": "abandonar",
+    "campos": [],
+    "rotulo": "Abandonar",
+    "resposta": {
+     "decisao": "abandonar"
+    }
+   }
+  ],
+  "exemplo": {
+   "decisao": "mais_uma_volta",
+   "orientacao": "corrija só o bloqueante do comando done"
+  },
+  "contexto": {
+   "change": "add-done-command",
+   "voltas": 3,
+   "achados": [
+    {
+     "file": "todo/done.py",
+     "reason": "cenário",
+     "severity": "bloqueante",
+     "description": "bloqueante 0"
+    }
+   ]
+  },
+  "respostas_aceitas": [
+   "{\"decisao\": \"aceitar\"}",
+   "{\"decisao\": \"mais_uma_volta\", \"orientacao\": \"o que priorizar\"}",
+   "{\"decisao\": \"abandonar\"}"
+  ]
+ },
+ "aprovacao_specs_recusada": {
+  "tipo": "aprovacao_specs",
+  "acoes": [
+   {
+    "id": "aprovar",
+    "campos": [],
+    "rotulo": "Aprovar",
+    "resposta": {
+     "decisao": "aprovar"
+    }
+   },
+   {
+    "id": "ajustar",
+    "campos": [
+     {
+      "nome": "orientacao",
+      "tipo": "texto",
+      "rotulo": "O que mudar nas specs",
+      "obrigatorio": true
+     }
+    ],
+    "rotulo": "Ajustar",
+    "resposta": {
+     "decisao": "ajustar"
+    }
+   },
+   {
+    "id": "rejeitar",
+    "campos": [],
+    "rotulo": "Rejeitar",
+    "resposta": {
+     "decisao": "rejeitar"
+    }
+   }
+  ],
+  "exemplo": {
+   "decisao": "aprovar"
+  },
+  "contexto": {
+   "pasta": "/fabrica/runs/f20260101-exemplo/workspace/openspec/changes/add-done-command",
+   "specs": {
+    "specs/todo-cli/spec.md": "# Spec Delta\n\n## Purpose\n\nComandos de linha de comando para gerenciar a lista de tarefas do usuário.\n\n## ADDED Requirements\n\n### Requirement: Marcar tarefa como concluída\nO CLI SHALL marcar como concluída a tarefa com o id informado.\n\n#### Scenario: Id existente\n- **WHEN** o usuário executa `done 1`\n- **THEN** a tarefa 1 passa a aparecer como `[x]`\n"
+   },
+   "change": "add-done-command",
+   "proposal": "# Proposal\n\n## Why\n\nO CLI não registra tarefas concluídas.\n\n## What Changes\n\n- Novo comando `done <id>`.\n\n## Capabilities\n\n### New Capabilities\n\n- `todo-cli`: comandos do CLI de tarefas.\n\n### Modified Capabilities\n\nNenhuma.\n\n## Impact\n\n`todo/cli.py`.\n",
+   "artefatos": [
+    "design.md",
+    "proposal.md",
+    "specs/todo-cli/spec.md",
+    "tasks.md"
+   ],
+   "prerevisao": {
+    "cause": "",
+    "verdict": "alinhada",
+    "divergences": []
+   }
+  },
+  "resposta_recusada": "responda com {\"decisao\": ...}, sendo decisao uma de: aprovar, ajustar, rejeitar",
+  "respostas_aceitas": [
+   "{\"decisao\": \"aprovar\"}",
+   "{\"decisao\": \"ajustar\", \"orientacao\": \"o que mudar\"}",
+   "{\"decisao\": \"rejeitar\"}"
+  ]
+ }
+}

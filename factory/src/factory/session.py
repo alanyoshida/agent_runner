@@ -52,6 +52,7 @@ class Outcome(str, enum.Enum):
     INCOMPLETE = "incompleta"
     ERROR = "erro"
     TIMEOUT = "tempo_esgotado"
+    STOPPED = "interrompida"
 
 
 @dataclass
@@ -62,6 +63,8 @@ class CheckResult:
 
 Check = Callable[[], CheckResult]
 Progress = Callable[[dict[str, Any]], None]
+ShouldStop = Callable[[], bool]
+STOPPED_DETAIL = "interrompida pelo operador"
 
 
 @dataclass
@@ -345,9 +348,13 @@ class SessionDriver:
         timeout_active_s: float,
         counters: StepCounters | None = None,
         expect_send_key: str | None = None,
+        should_stop: ShouldStop | None = None,
     ) -> StepResult:
         """Acompanha a sessão até um resultado, sem enviar nada. Serve tanto para o primeiro
-        acompanhamento depois de um envio quanto para reconectar depois de um reinício."""
+        acompanhamento depois de um envio quanto para reconectar depois de um reinício.
+
+        `should_stop` é consultada a cada volta do laço de espera (no máximo `poll_s` entre consultas).
+        Quando devolve True, a sessão é abortada e o resultado é "interrompida", com as contagens até ali."""
         c = counters or StepCounters()
         expect_suffix = send_suffix(expect_send_key) if expect_send_key else None
         q = self.api.events()  # já assinado: eventos daqui em diante não se perdem
@@ -448,6 +455,9 @@ class SessionDriver:
             if c.active_s > timeout_active_s:
                 self.api.abort(session_id)
                 return StepResult(Outcome.TIMEOUT, f"limite de {timeout_active_s:.0f}s de execução ativa", c)
+            if should_stop is not None and should_stop():
+                self.api.abort(session_id)
+                return StepResult(Outcome.STOPPED, STOPPED_DETAIL, c)
             try:
                 event = q.get(timeout=self.poll_s)
             except queue.Empty:
@@ -482,6 +492,7 @@ class SessionDriver:
         max_resumes: int = 0,
         resume_text: str = RESUME_TEXT,
         model: dict | None = None,
+        should_stop: ShouldStop | None = None,
     ) -> StepResult:
         """Acompanha até um resultado e, se a etapa ficar incompleta, manda continuar na mesma sessão
         (até `max_resumes` vezes). Cada retomada tem chave de envio própria: reexecutar não duplica."""
@@ -489,7 +500,7 @@ class SessionDriver:
         expect = send_key if c.resumes == 0 else f"{send_key}:retomada{c.resumes}"
         while True:
             result = self.follow(step, session_id, check=check, timeout_active_s=timeout_active_s,
-                                 counters=c, expect_send_key=expect)
+                                 counters=c, expect_send_key=expect, should_stop=should_stop)
             if result.outcome is Outcome.INCOMPLETE and c.resumes < max_resumes:
                 c.resumes += 1
                 expect = f"{send_key}:retomada{c.resumes}"

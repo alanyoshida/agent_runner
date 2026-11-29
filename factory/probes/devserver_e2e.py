@@ -119,8 +119,11 @@ def main() -> int:
         with Gateway(s.litellm_url, s.litellm_master_key) as gw:
             keys_left = gw.run_keys(run_id).get(run_id, [])
         run_dir = runs_dir / run_id
+        report = json.loads((run_dir / "report.json").read_text()) if (run_dir / "report.json").exists() else {}
         result["5_abandonar"] = {
             "estado_final": final.get("estado_final"), "sandbox": sbx.container_state(container),
+            # Sem login, as decisões ficam com o autor "local" (spec front-graph, operação sem identidade).
+            "decisoes": [(d.get("interrupcao"), d.get("resposta", {}).get("decisao"), d.get("autor")) for d in report.get("decisoes_humanas", [])],
             "chaves_ativas": len(keys_left), "report_md": (run_dir / "report.md").exists(),
             "final_json": json.loads((run_dir / "final.json").read_text()) if (run_dir / "final.json").exists() else None,
             "repo_intacto": subprocess.run(["git", "branch"], cwd=repo, capture_output=True, text=True).stdout.split(),

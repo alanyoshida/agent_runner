@@ -9,6 +9,8 @@ from __future__ import annotations
 import contextlib
 import subprocess
 import sys
+import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -67,6 +69,9 @@ class FakeServer:
     provisioned: list[str] = field(default_factory=list)
     torn_down: list[str] = field(default_factory=list)
     calls: list[str] = field(default_factory=list)
+    aborted: list[str] = field(default_factory=list)  # etapas abortadas por pedido de parada
+    followed: list[tuple[str, str]] = field(default_factory=list)  # (etapa, sessão) de cada execução ou acompanhamento
+    waiting: threading.Event = field(default_factory=threading.Event)  # uma etapa "wait_stop" começou
 
     def next(self, step: str):
         self.calls.append(step)
@@ -104,11 +109,24 @@ class FakeDriver:
         self.server.answers.append((session_id, request_id, answers))
         return True
 
-    def _behave(self, step, check, counters):
+    def _behave(self, step, check, counters, should_stop=None):
         c = counters or StepCounters()
         kind, arg = self.server.next(step)
         c.tool_calls += 1
         self.progress({"etapa": step, "tipo": "ferramenta", "ferramenta": "bash"})
+        if kind == "wait_stop":  # etapa longa: só termina com o pedido de parada (ou em `arg` segundos)
+            deadline = time.monotonic() + (arg or 10)
+            self.server.waiting.set()
+            while time.monotonic() < deadline:
+                if should_stop is not None and should_stop():
+                    self.server.aborted.append(step)
+                    c.active_s += 1.5
+                    c.tokens["output"] = c.tokens.get("output", 0) + 40  # o que o agente gastou até a parada
+                    return StepResult(Outcome.STOPPED, "interrompida pelo operador", c)
+                time.sleep(0.01)
+            return StepResult(Outcome.TIMEOUT, "o pedido de parada não chegou", c)
+        if kind == "crash":  # simula a morte do processo no meio da etapa
+            raise arg
         if kind == "ok":
             if arg:
                 arg(self.ws)
@@ -127,11 +145,14 @@ class FakeDriver:
             return StepResult(Outcome.COMPLETED, "ok", c)
         return StepResult(Outcome(kind), arg, c)
 
-    def run(self, step, session_id, *, send_key, check, timeout_active_s, counters=None, max_resumes=0, **kw):
-        return self._behave(step, check, counters)
+    def run(self, step, session_id, *, send_key, check, timeout_active_s, counters=None, max_resumes=0,
+            should_stop=None, **kw):
+        self.server.followed.append((step, session_id))
+        return self._behave(step, check, counters, should_stop)
 
-    def follow(self, step, session_id, *, check, timeout_active_s, counters=None, expect_send_key=None):
-        return self._behave(step, check, counters)
+    def follow(self, step, session_id, *, check, timeout_active_s, counters=None, expect_send_key=None, should_stop=None):
+        self.server.followed.append((step, session_id))
+        return self._behave(step, check, counters, should_stop)
 
 
 @dataclass

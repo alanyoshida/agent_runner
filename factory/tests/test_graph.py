@@ -7,7 +7,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from factory import gitops
+from factory import gitops, stops
 from factory.graph.build import build_graph
 from factory.graph.nodes import make_nodes
 from factory.product import PreReview
@@ -50,8 +50,9 @@ class Front:
     def start(self, item=ITEM, summary="", repo=None):
         return self.graph.invoke({"item": item, "resumo_decisoes": summary, "repositorio": str(repo or self.repo)}, self.config)
 
-    def resume(self, value):
-        return self.graph.invoke(Command(resume=value), self.config)
+    def resume(self, value, operator=None):
+        config = self.config if operator is None else {"configurable": {**self.config["configurable"], "operador": operator}}
+        return self.graph.invoke(Command(resume=value), config)
 
     def restart(self):
         """Simula o reinício do servidor do grafo: grafo e deps novos, mesmo checkpointer e mesmo 'servidor'."""
@@ -355,3 +356,274 @@ def test_restart_resumes_paused_front_without_resending(tmp_path):
     assert out["estado_final"] == "pronta para integrar"
     assert sum(1 for k in f.server.keys() if ":propose:" in k) == 1
     assert f.server.provisioned == [out["run_id"]]
+
+
+# --- ações das interrupções (change add-run-server-and-panel, 3.1) ---------------------------------
+
+def build_response(act, values):
+    """Monta a resposta como o painel faz, só com o que a ação declara."""
+    missing = [f["nome"] for f in act["campos"] if f["obrigatorio"] and not values.get(f["nome"])]
+    assert not missing, missing
+    filled = {f["nome"]: values[f["nome"]] for f in act["campos"] if values.get(f["nome"])}
+    if act.get("campos_em"):
+        return {**act["resposta"], act["campos_em"]: [v if isinstance(v, list) else [v] for v in filled.values()]}
+    return {**act["resposta"], **filled}
+
+
+def actions_of(pending):
+    return {a["id"]: a for a in pending["acoes"]}
+
+
+def test_spec_approval_lists_actions(tmp_path):
+    f = Front(tmp_path, {"propose": [("ok", proposes)], "apply": [("ok", applies)], "revisao": [APPROVED]})
+    pending = f.interrupt(f.start())
+    acts = actions_of(pending)
+    assert list(acts) == ["aprovar", "ajustar", "rejeitar"]
+    assert acts["aprovar"]["campos"] == [] and acts["rejeitar"]["campos"] == []
+    assert acts["ajustar"]["campos"] == [{"nome": "orientacao", "rotulo": "O que mudar nas specs", "tipo": "texto",
+                                         "obrigatorio": True}]
+    assert all(a["rotulo"] for a in acts.values())
+    assert pending["respostas_aceitas"] and pending["exemplo"] == {"decisao": "aprovar"}  # o formato antigo continua
+    assert build_response(acts["aprovar"], {}) == {"decisao": "aprovar"}
+    out = f.resume(build_response(acts["aprovar"], {}))
+    assert out["estado_final"] == "pronta para integrar"
+
+
+def test_adjust_action_builds_accepted_response(tmp_path):
+    f = Front(tmp_path, {"propose": [("ok", proposes)], "ajuste": [("ok", adjusts)]})
+    acts = actions_of(f.interrupt(f.start()))
+    again = f.interrupt(f.resume(build_response(acts["ajustar"], {"orientacao": "inclua o cenário de id inexistente"})))
+    assert again["tipo"] == "aprovacao_specs" and "resposta_recusada" not in again
+    assert "inclua o cenário" in f.server.sent[-1][2]
+
+
+def test_escalated_questions_declare_one_field_each(tmp_path):
+    product = FakeProduct(answers=[[answer("responder", ["Três"], "c", "item"), answer("escalar", reason="sem fonte"),
+                                    answer("escalar", reason="sem fonte")]])
+    f = Front(tmp_path, {"propose": [("question", QUESTIONS3), ("ok", proposes)]}, product)
+    pending = f.interrupt(f.start())
+    assert pending["tipo"] == "pergunta"
+    (act,) = pending["acoes"]
+    assert act["id"] == "responder" and act["campos_em"] == "respostas" and act["resposta"] == {}
+    assert act["campos"] == [
+        {"nome": "pergunta_2", "rotulo": "Padrão?", "tipo": "texto", "obrigatorio": True, "texto_livre": True},
+        {"nome": "pergunta_3", "rotulo": "Editar?", "tipo": "escolha", "obrigatorio": True, "texto_livre": False,
+         "opcoes": ["Sim", "Não"]},
+    ]
+    response = build_response(act, {"pergunta_2": "média", "pergunta_3": ["Sim"]})
+    assert response == {"respostas": [["média"], ["Sim"]]}
+    nxt = f.interrupt(f.resume(response))
+    assert nxt["tipo"] == "aprovacao_specs"
+    assert f.server.answers[0][2] == [["Três"], ["média"], ["Sim"]]
+
+
+def test_review_exhausted_and_step_failure_list_actions(tmp_path):
+    f = Front(tmp_path, {"propose": [("ok", proposes)], "apply": [("ok", applies)], "correcao": [("ok", touches)] * 2,
+                         "revisao": [RETURNED] * 3 + [("erro", "caiu")]})
+    f.start()
+    pending = f.interrupt(f.resume({"decisao": "aprovar"}))
+    assert pending["tipo"] == "revisao_esgotada"
+    acts = actions_of(pending)
+    assert list(acts) == ["aceitar", "mais_uma_volta", "abandonar"]
+    assert [(c["nome"], c["tipo"], c["obrigatorio"]) for c in acts["mais_uma_volta"]["campos"]] == [("orientacao", "texto", True)]
+    assert acts["aceitar"]["campos"] == [] and acts["abandonar"]["campos"] == []
+    assert pending["exemplo"]["decisao"] == "mais_uma_volta"
+
+    f.server.script["correcao"] = [("ok", touches)]
+    failure = f.interrupt(f.resume(build_response(acts["mais_uma_volta"], {"orientacao": "só o bloqueante"})))
+    assert failure["tipo"] == "falha_etapa"
+    facts = actions_of(failure)
+    assert list(facts) == ["tentar_de_novo", "abandonar"]
+    assert [(c["nome"], c["tipo"], c["obrigatorio"]) for c in facts["tentar_de_novo"]["campos"]] == [("orientacao", "texto", False)]
+    assert build_response(facts["tentar_de_novo"], {}) == {"decisao": "tentar_de_novo"}
+    out = f.resume(build_response(facts["abandonar"], {}))
+    assert out["estado_final"] == "falha"
+
+
+# --- autoria das decisões (3.2) --------------------------------------------------------------------
+
+def decisions(out):
+    return [h for h in out["historico"] if h["tipo"] == "decisao"]
+
+
+def test_decision_records_operator_and_moment(tmp_path):
+    f = Front(tmp_path, {"propose": [("ok", proposes)], "apply": [("ok", applies)], "revisao": [APPROVED]})
+    f.start()
+    out = f.resume({"decisao": "aprovar"}, operator="ana")
+    (d,) = decisions(out)
+    assert d["autor"] == "ana" and d["quando"].endswith("+00:00") and d["resposta"]["decisao"] == "aprovar"
+    r = report(out)
+    assert r["decisoes_humanas"][0]["autor"] == "ana" and r["decisoes_humanas"][0]["quando"] == d["quando"]
+    md = (tmp_path / "runs" / out["run_id"] / "report.md").read_text()
+    assert "aprovacao_specs" in md and "por **ana**" in md and d["quando"] in md
+
+
+def test_decisions_by_different_operators(tmp_path):
+    product = FakeProduct(answers=[[answer("escalar", reason="sem fonte")]])
+    question = {"id": "que_9", "questions": [{"question": "Níveis?", "custom": True, "options": [{"label": "Três"}]}]}
+    f = Front(tmp_path, {"propose": [("question", question), ("ok", proposes)], "apply": [("ok", applies)],
+                         "revisao": [APPROVED]}, product)
+    assert f.interrupt(f.start())["tipo"] == "pergunta"
+    f.resume({"respostas": [["Três"]]}, operator={"usuario": "ana", "sub": "id-ana"})
+    out = f.resume({"decisao": "aprovar"}, operator={"usuario": "bruno", "sub": "id-bruno"})
+    got = [(d["interrupcao"], d["autor"], d.get("autor_id")) for d in decisions(out)]
+    assert got == [("pergunta", "ana", "id-ana"), ("aprovacao_specs", "bruno", "id-bruno")]
+    md = (tmp_path / "runs" / out["run_id"] / "report.md").read_text()
+    assert "por **ana**" in md and "por **bruno**" in md
+
+
+def test_decision_without_operator_is_local(tmp_path):
+    f = Front(tmp_path, {"propose": [("ok", proposes)]})
+    f.start()
+    out = f.resume({"decisao": "rejeitar"})
+    (d,) = decisions(out)
+    assert d["autor"] == "local" and "autor_id" not in d and d["quando"]
+
+
+def test_refused_answer_is_attributed_to_who_answered_validly(tmp_path):
+    f = Front(tmp_path, {"propose": [("ok", proposes)]})
+    f.start()
+    assert "resposta_recusada" in f.interrupt(f.resume({"decisao": "talvez"}, operator="bruno"))
+    out = f.resume({"decisao": "rejeitar"}, operator="ana")
+    assert [d["autor"] for d in decisions(out)] == ["ana"]
+
+
+# --- interrupção de etapa pelo operador (3.4) ------------------------------------------------------
+
+@pytest.fixture
+def stop_requested():
+    """Marca o pedido de parada da thread dos testes e o limpa no fim, como o servidor faz ao fim da execução."""
+    stops.request("t1")
+    yield lambda: stops.clear("t1")
+    stops.clear("t1")
+
+
+def test_stopping_apply_asks_for_step_failure_decision(tmp_path, stop_requested):
+    f = Front(tmp_path, {"propose": [("ok", proposes)], "apply": [("wait_stop", 5), ("ok", applies)], "revisao": [APPROVED]})
+    stop_requested()  # o propose roda sem pedido
+    f.start()
+    stops.request("t1")
+    pending = f.interrupt(f.resume({"decisao": "aprovar"}))
+    assert pending["tipo"] == "falha_etapa"
+    assert pending["contexto"]["etapa"] == "apply" and pending["contexto"]["resultado"] == "interrompida"
+    assert pending["contexto"]["causa"] == "interrompida pelo operador"
+    assert f.server.aborted == ["apply"] and f.server.torn_down == []  # o sandbox continua de pé
+    step = [h for h in f.state()["historico"] if h["tipo"] == "etapa"][-1]
+    assert step["resultado"] == "interrompida" and step["ativo_s"] == 1.5 and step["ferramentas"] == 1
+    assert step["tokens"]["output"] == 40  # os contadores da etapa interrompida ficam no histórico
+
+    stop_requested()  # fim da execução: o pedido não vale para a seguinte
+    out = f.resume({"decisao": "tentar_de_novo", "orientacao": "use o arquivo done.py"})
+    assert out["estado_final"] == "pronta para integrar"
+    retry = [s for s in f.server.sent if ":apply:" in s[1]][-1]
+    assert retry[2].startswith(RESUME_TEXT) and "use o arquivo done.py" in retry[2]
+    assert retry[0] == f.server.sent[0][0]  # mesma sessão do Dev
+
+
+def test_stopping_propose_asks_for_step_failure_decision_and_keeps_the_sandbox(tmp_path, stop_requested):
+    f = Front(tmp_path, {"propose": [("wait_stop", 5), ("ok", proposes)]})
+    stop_requested()
+    stops.request("t1")
+    pending = f.interrupt(f.start())
+    assert pending["tipo"] == "falha_etapa"
+    assert pending["contexto"]["etapa"] == "propose" and pending["contexto"]["causa"] == "interrompida pelo operador"
+    assert f.server.aborted == ["propose"] and f.server.torn_down == []
+    step = [h for h in f.state()["historico"] if h["tipo"] == "etapa"][-1]
+    assert step["etapa"] == "propose" and step["resultado"] == "interrompida"
+    assert step["ativo_s"] == 1.5 and step["ferramentas"] == 1 and step["tokens"]["output"] == 40
+
+    stop_requested()
+    again = f.interrupt(f.resume({"decisao": "tentar_de_novo"}))
+    assert again["tipo"] == "aprovacao_specs"  # a nova tentativa segue na mesma sessão e chega às specs
+    assert {s for s, *_ in f.server.sent} == {f.server.sent[0][0]}
+
+
+def test_stopping_review_and_retry_goes_back_to_review(tmp_path, stop_requested):
+    f = Front(tmp_path, {"propose": [("ok", proposes)], "apply": [("ok", applies)], "revisao": [("wait_stop", 5), APPROVED]})
+    stop_requested()
+    f.start()
+    f.server.script["apply"] = [("ok", applies)]
+    # O pedido chega durante a revisão: o apply termina antes de ele ser marcado.
+    original = f.server.next
+
+    def mark_on_review(step):
+        if step == "revisao" and not f.server.aborted:
+            stops.request("t1")
+        return original(step)
+
+    f.server.next = mark_on_review
+    pending = f.interrupt(f.resume({"decisao": "aprovar"}))
+    assert pending["tipo"] == "falha_etapa" and pending["contexto"]["etapa"] == "revisao"
+    assert pending["contexto"]["causa"] == "interrompida pelo operador"
+    assert f.server.torn_down == []
+    stop_requested()
+    out = f.resume({"decisao": "tentar_de_novo"})
+    assert out["estado_final"] == "pronta para integrar"
+    assert f.server.calls.count("revisao") == 2 and len(f.server.sessions) == 3  # a volta foi refeita numa sessão nova
+
+
+def test_no_stop_request_outside_the_server(tmp_path):
+    f = Front(tmp_path, {"propose": [("wait_stop", 0.2)]})
+    pending = f.interrupt(f.start())
+    assert pending["tipo"] == "falha_etapa" and pending["contexto"]["resultado"] == "tempo_esgotado"
+    assert f.server.aborted == []
+
+
+# --- exemplos do README (3.5) ----------------------------------------------------------------------
+
+def _readme_examples():
+    """Respostas de exemplo da tabela "Responder às interrupções" do README, por tipo de interrupção."""
+    import re
+
+    from factory.config import FACTORY_DIR
+
+    text = (FACTORY_DIR / "README.md").read_text()
+    section = text.split("## Responder às interrupções")[1].split("## Resultado de uma frente")[0]
+    out = []
+    for line in section.splitlines():
+        m = re.match(r"\| `(\w+)` \|", line)
+        if m and m.group(1) in ("pergunta", "aprovacao_specs", "revisao_esgotada", "falha_etapa"):
+            cell = line.rsplit("|", 2)[1]
+            out += [(m.group(1), json.loads(x)) for x in re.findall(r"`(\{.*?\})`", cell)]
+    block = re.search(r"```json\n(.*?)```", section, re.S).group(1)
+    return out, json.loads(block)
+
+
+def test_readme_examples_are_accepted_by_the_nodes(tmp_path, monkeypatch):
+    from factory.graph import nodes as nodes_module
+
+    examples, documented_action = _readme_examples()
+    assert sorted({k for k, _ in examples}) == ["aprovacao_specs", "falha_etapa", "pergunta", "revisao_esgotada"]
+    assert len(examples) == 9
+    nodes = make_nodes(FakeDeps(FakeServer(), tmp_path / "runs"))
+    states = {
+        "pergunta": ("humano_pergunta", {
+            "pergunta": {"request_id": "q", "questions": [{"question": "A?", "options": [{"label": "Opção"}]},
+                                                           {"question": "B?", "options": []}]},
+            "respostas_produto": [{"action": "escalar", "reason": "r"}, {"action": "escalar", "reason": "r"}]}),
+        "aprovacao_specs": ("humano_specs", {"workspace": str(tmp_path), "change": "c"}),
+        "revisao_esgotada": ("humano_revisao", {"volta_revisao": 3, "veredito": {}}),
+        "falha_etapa": ("humano_falha", {"falha": {"etapa": "apply", "resultado": "erro", "detalhe": "x"}}),
+    }
+    payloads = {}
+
+    class Refused(Exception):
+        pass
+
+    for kind, example in examples:
+        node, state = states[kind]
+        calls = []
+
+        def fake_interrupt(payload, example=example, calls=calls, kind=kind):
+            payloads[kind] = payload
+            if calls:
+                raise Refused(payload.get("resposta_recusada"))
+            calls.append(1)
+            return example
+
+        monkeypatch.setattr(nodes_module, "interrupt", fake_interrupt)
+        out = nodes[node](state)  # levantaria Refused se o exemplo do README fosse recusado
+        assert out["historico"][0]["tipo"] == "decisao" and out["historico"][0]["autor"] == "local", (kind, example)
+    assert documented_action in payloads["aprovacao_specs"]["acoes"]
+    for payload in payloads.values():
+        assert {"tipo", "contexto", "respostas_aceitas", "exemplo", "acoes"} <= set(payload)

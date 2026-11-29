@@ -36,7 +36,7 @@ Você precisa de Docker com Compose, `uv` e uma chave de provedor de LLM.
    uv run --project factory factory gateway up
    ```
 
-   O `init` cria `factory/.secrets.env` (chave mestra do gateway e senha do banco, com permissão 600) só se ele não existir. Recriar o `.env` a partir do exemplo não mexe nos segredos.
+   O `init` cria `factory/.secrets.env` (chave mestra do gateway e senha do banco, com permissão 600) e, se o arquivo já existir, só acrescenta o que faltar. Recriar o `.env` a partir do exemplo não mexe nos segredos.
 
    Depois de alterar o `.env`, recrie o LiteLLM:
 
@@ -116,6 +116,156 @@ Você precisa de Docker com Compose, `uv` e uma chave de provedor de LLM.
    curl -s -X POST localhost:2024/threads/$T/runs/wait -H 'content-type: application/json' -d '{"assistant_id":"frente","command":{"resume":{"decisao":"aprovar"}}}'
    ```
 
+## Servidor de execuções e painel
+
+O `langgraph dev` serve uma pessoa numa máquina, e a tela dele (o Studio) carrega analytics e gravação de sessão de terceiros. Para um time, a fábrica tem um servidor próprio, `factory serve`:
+
+- roda as frentes em segundo plano e guarda tudo em Postgres (estado, eventos, sessões);
+- exige login pelo Keycloak do time, com um papel de operador, e registra quem tomou cada decisão;
+- entrega um painel no navegador que não carrega nada de fora da própria origem;
+- retoma sozinho, depois de um reinício, o que estava em andamento, sem reenviar comando ao agente.
+
+A API segue um recorte do [Agent Protocol](https://github.com/langchain-ai/agent-protocol) 0.1.6. O `langgraph dev` continua funcionando para uso local; os dois usam bancos diferentes, então uma frente iniciada num não aparece no outro.
+
+### Preparar o servidor
+
+1. Gere os segredos do servidor e suba a infraestrutura. O `gateway up` passa a subir também o Postgres do servidor, em `127.0.0.1:4421`:
+
+   ```bash
+   uv run --project factory factory serve init
+   uv run --project factory factory gateway up
+   ```
+
+   O `serve init` acrescenta a `factory/.secrets.env` a senha do banco do servidor e a chave das sessões. Ele só acrescenta o que falta: a chave mestra e a senha do gateway ficam como estão.
+
+2. Crie o cliente e o papel no Keycloak do time. No realm que as pessoas já usam:
+
+   | Onde | O que fazer |
+   |---|---|
+   | Clients → Create client | Client ID `factory`; **Client authentication** ligado (cliente confidencial); só **Standard flow** |
+   | Aba Settings do cliente | **Valid redirect URIs:** `<endereço público>/auth/callback`. **Valid post logout redirect URIs:** `<endereço público>/auth/logged-out` |
+   | Aba Advanced | **Proof Key for Code Exchange Code Challenge Method:** `S256` |
+   | Aba Roles do cliente | crie o papel `factory-operator` |
+   | Client scopes → `factory-dedicated` → Add mapper → Audience | **Included Client Audience:** `factory`; **Add to access token** ligado |
+   | Users → a pessoa → Role mapping | atribua o papel `factory-operator` do cliente `factory` a quem vai operar |
+   | Aba Credentials do cliente | copie o **Client secret** |
+
+   Depois preencha em `factory/.env`:
+
+   ```bash
+   FACTORY_OIDC_ISSUER=https://keycloak.exemplo/realms/time
+   FACTORY_OIDC_CLIENT_ID=factory
+   FACTORY_OIDC_CLIENT_SECRET=<o segredo copiado>
+   FACTORY_PUBLIC_URL=https://fabrica.exemplo
+   ```
+
+   Sem emissor, cliente e segredo, ou se o Keycloak não responder, o servidor não sobe. Não existe modo sem login.
+
+   **Keycloak de desenvolvimento.** Para testar na sua máquina sem um Keycloak do time:
+
+   ```bash
+   uv run --project factory factory keycloak up
+   ```
+
+   Ele sobe em `http://127.0.0.1:4430` com o realm `factory-dev` já pronto: o cliente `factory`, o papel `factory-operator`, a usuária `ana` (com o papel) e o usuário `bruno` (sem o papel). O segredo do cliente e as senhas dos dois estão em `factory/docker/keycloak/factory-dev-realm.json`. São valores públicos de exemplo: esse Keycloak só serve em loopback e nunca deve ser exposto. No `.env`:
+
+   ```bash
+   FACTORY_OIDC_ISSUER=http://127.0.0.1:4430/realms/factory-dev
+   FACTORY_OIDC_CLIENT_ID=factory
+   FACTORY_OIDC_CLIENT_SECRET=<campo "secret" do cliente no arquivo do realm>
+   ```
+
+   O servidor e o navegador precisam chegar ao Keycloak pelo mesmo endereço: use `127.0.0.1` nos dois, não `localhost` num e `127.0.0.1` no outro.
+
+3. Cadastre os repositórios que o servidor pode usar, em `factory/repos.toml` (fica fora do git):
+
+   ```toml
+   [repos]
+   toy = "/tmp/alvo-todo"
+   ```
+
+   Pelo servidor, uma frente só começa num repositório cadastrado, escolhido pelo nome. Um caminho livre é recusado, porque a entrega grava uma branch no repositório. O arquivo é relido a cada consulta; cadastrar não exige reinício.
+
+4. Construa o painel (precisa do Node 20 ou mais novo):
+
+   ```bash
+   cd factory/panel && npm ci && npm run build
+   ```
+
+   Os arquivos vão para `factory/panel/dist`, que o servidor entrega na raiz. Sem eles o servidor sobe do mesmo jeito: a API funciona e a página inicial explica como construir.
+
+5. Suba o servidor e abra `http://127.0.0.1:4420`:
+
+   ```bash
+   uv run --project factory factory serve
+   ```
+
+   Sem sessão, o navegador é levado à tela de login do Keycloak e volta ao painel.
+
+**Rede.** O servidor escuta só em `127.0.0.1`. Para o time usar, ponha um proxy com TLS na mesma máquina e informe o endereço em `FACTORY_PUBLIC_URL`. Um endereço público `http` fora de loopback é recusado na subida. Exemplo com o Caddy:
+
+```
+fabrica.exemplo {
+	reverse_proxy 127.0.0.1:4420
+}
+```
+
+O fluxo de eventos atravessa o `reverse_proxy` do Caddy sem configuração extra (medido em `NOTES.md`). Em outro proxy, desligue o buffer de resposta para `text/event-stream`.
+
+**Limites.** `FACTORY_MAX_ACTIVE_FRONTS` (padrão 4) é o teto de frentes sem estado final, porque cada uma mantém um sandbox, inclusive durante as pausas. Iniciar acima do teto é recusado com a contagem; responder a uma frente em pausa nunca é. Só uma instância do servidor roda sobre o mesmo banco: a segunda é recusada na subida.
+
+### O painel
+
+| Tela | O que mostra |
+|---|---|
+| **Execuções** (início) | à esquerda, as **pendências**: toda decisão que espera uma pessoa, de qualquer frente, com o tipo e há quanto tempo espera. À direita, as frentes: item, situação (em andamento, aguardando decisão, erro ou o estado final), etapa, gasto e quando começou. As duas listas se atualizam sozinhas a cada poucos segundos |
+| **Nova frente** | o item de roadmap, o resumo de decisões e o repositório, escolhido entre os cadastrados. Se o servidor recusar (limite de frentes, item inválido), o motivo aparece na tela |
+| **Execução** | o desenho do grafo, com cada nó não iniciado, em andamento, concluído, com falha ou aguardando decisão; o progresso do agente ao vivo (mensagens, ferramentas, tokens) e o gasto por papel; o formulário da decisão pendente, montado a partir das `acoes` da interrupção; o botão **Interromper etapa**, disponível só enquanto o agente executa uma etapa; e, com a frente encerrada, o relatório |
+
+Abrir uma execução no meio do caminho reconstrói a tela a partir dos eventos guardados. Se a conexão cair, o painel reabre o fluxo do último evento recebido. Cada decisão enviada pelo painel fica registrada com o nome de quem estava logado.
+
+Para desenvolver o painel: `npm run dev` em `factory/panel` (as chamadas vão para o servidor em `127.0.0.1:4420`) e `npm test` para os testes.
+
+### Pela API, com token
+
+Scripts usam `Authorization: Bearer` com um token de acesso do mesmo realm. O token precisa trazer o papel de operador. Com o Keycloak de desenvolvimento (defina `SENHA_ANA` e `FACTORY_OIDC_CLIENT_SECRET` com os valores do arquivo do realm):
+
+```bash
+API=http://127.0.0.1:4420
+TOKEN=$(curl -s -X POST http://127.0.0.1:4430/realms/factory-dev/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=factory -d "client_secret=$FACTORY_OIDC_CLIENT_SECRET" \
+  -d username=ana -d "password=$SENHA_ANA" | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+AUTH="Authorization: Bearer $TOKEN"
+
+# 1. cria a thread e inicia a frente (o repositório é o nome cadastrado em repos.toml)
+T=$(curl -s -X POST $API/threads -H "$AUTH" -H 'content-type: application/json' -d '{}' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["thread_id"])')
+curl -s -X POST $API/threads/$T/commands -H "$AUTH" -H 'content-type: application/json' \
+  -d "$(python3 -c 'import json;print(json.dumps({"id":1,"method":"run.start","params":{"assistant_id":"frente","input":{"item":open("factory/fixtures/item.md").read(),"resumo_decisoes":"","repositorio":"toy"}}}))')"
+
+# 2. acompanha: a situação da thread e, se quiser, o fluxo de eventos (Ctrl+C para sair)
+curl -s $API/threads/$T -H "$AUTH" | python3 -c 'import sys,json;t=json.load(sys.stdin);print(t["status"],[(i["interrupt_id"],i["kind"]) for i in t["interrupts"]])'
+curl -N -s -X POST $API/threads/$T/stream -H "$AUTH" -H 'content-type: application/json' -d '{"channels":["lifecycle","tasks","custom","input"],"since":0}'
+
+# 3. responde à interrupção pendente, pelo identificador dela
+I=$(curl -s $API/threads/$T -H "$AUTH" | python3 -c 'import sys,json;print(json.load(sys.stdin)["interrupts"][0]["interrupt_id"])')
+curl -s -X POST $API/threads/$T/commands -H "$AUTH" -H 'content-type: application/json' \
+  -d "{\"id\":2,\"method\":\"input.respond\",\"params\":{\"interrupt_id\":\"$I\",\"response\":{\"decisao\":\"abandonar\"}}}"
+```
+
+A situação da thread é `busy` (em andamento), `interrupted` (aguardando decisão), `idle` (não iniciada ou encerrada; `final_state` diz qual) ou `error`. Com o `FACTORY_MODEL_MODE=mock-model`, o agente só responde "pong": o propose fica incompleto, a frente para na interrupção `falha_etapa` e o passo 3 acima a encerra. O encerramento pode levar até um minuto: antes de remover o sandbox a frente espera o gasto assentar no gateway, e nesse intervalo a thread continua `busy`.
+
+| Rota | Uso |
+|---|---|
+| `POST /threads`, `GET /threads/{id}`, `POST /threads/search` | cria, lê (com `values` e `interrupts`) e lista as threads; `{"status": "interrupted"}` filtra |
+| `POST /threads/{id}/commands` | `run.start`, `input.respond` e `state.get`. Numa thread em `error`, `run.start` sem `input` retoma do último checkpoint |
+| `POST /threads/{id}/stream` | eventos por SSE; `channels` escolhe entre `lifecycle`, `tasks`, `custom` e `input`; `since` é o último `seq` recebido |
+| `POST /runs/{id}/cancel` | interrompe a etapa do agente em andamento; a frente cai na decisão `falha_etapa` |
+| `POST /agents/search`, `GET /agents/{id}` | os grafos servidos (hoje, `frente`) e o que o recorte não suporta |
+| `GET /api/me`, `/api/pending`, `/api/repos`, `/api/limits`, `/api/agents/{id}/graph`, `/api/threads/{id}/report` | quem sou eu, pendências, repositórios, limite, desenho do grafo e relatório |
+
+Um comando ou uma rota do protocolo fora do recorte responde `not_supported`. Requisições com o cookie do painel que alteram estado precisam do cabeçalho `X-Factory-Panel: 1`; com `Bearer` não.
+
 ## O que a frente faz
 
 ```
@@ -137,14 +287,34 @@ Qualquer etapa com erro, tempo esgotado ou incompleta depois das retomadas → [
 
 ## Responder às interrupções
 
-Toda interrupção traz `tipo`, `contexto`, `respostas_aceitas` e `exemplo`. Uma resposta inválida é recusada: a mesma interrupção volta com o campo `resposta_recusada`, que explica o motivo.
+Toda interrupção traz `tipo`, `contexto`, `respostas_aceitas`, `exemplo` e `acoes`. Uma resposta inválida é recusada: a mesma interrupção volta com o campo `resposta_recusada`, que explica o motivo.
 
 | `tipo` | Quando | Respostas |
 |---|---|---|
 | `pergunta` | o Dev perguntou algo que o Agente de Produto não achou no item nem no resumo | `{"respostas": [["Opção"], ["texto livre"]]}`: uma lista por pergunta "aguardando você", na ordem. As perguntas já respondidas pelo Produto aparecem com a resposta e a fonte |
 | `aprovacao_specs` | o propose foi conferido e o Produto fez a pré-revisão. O contexto traz a proposal, as specs e as divergências | `{"decisao": "aprovar"}`, `{"decisao": "ajustar", "orientacao": "..."}` ou `{"decisao": "rejeitar"}` |
 | `revisao_esgotada` | o Revisor devolveu a implementação pela 3ª vez | `{"decisao": "aceitar"}`, `{"decisao": "mais_uma_volta", "orientacao": "..."}` ou `{"decisao": "abandonar"}` |
-| `falha_etapa` | uma etapa terminou em erro, tempo esgotado ou incompleta. `orcamento_esgotado` indica falta de orçamento | `{"decisao": "tentar_de_novo", "orientacao": "(opcional)"}` ou `{"decisao": "abandonar"}` |
+| `falha_etapa` | uma etapa terminou em erro, tempo esgotado ou incompleta, ou foi interrompida pelo operador. `orcamento_esgotado` indica falta de orçamento | `{"decisao": "tentar_de_novo", "orientacao": "(opcional)"}` ou `{"decisao": "abandonar"}` |
+
+**Etapa interrompida.** Quando o operador interrompe uma etapa do agente pelo servidor de execuções, a sessão é abortada e a frente pede a decisão `falha_etapa` com `resultado` igual a `interrompida` e `causa` igual a `interrompida pelo operador`. O sandbox continua de pé. "Tentar de novo" continua a etapa na mesma sessão, com a orientação que você der; se a etapa era a revisão, a volta é refeita.
+
+**Ações (`acoes`).** As mesmas respostas, em forma de formulário. É o que o painel usa para montar a tela sem conhecer o tipo da decisão; quem usa a API direto pode continuar com `respostas_aceitas` e `exemplo`. Cada ação tem:
+
+| Campo | Significado |
+|---|---|
+| `id`, `rotulo` | identificador e texto do botão |
+| `resposta` | a parte fixa da resposta, por exemplo `{"decisao": "ajustar"}` |
+| `campos` | o que a pessoa preenche. Cada campo tem `nome`, `rotulo`, `tipo` (`texto`, `escolha` ou `multipla`), `obrigatorio` e, quando couber, `opcoes` e `texto_livre` (aceita um texto fora das opções) |
+| `campos_em` | só nas perguntas: os campos vão numa lista sob essa chave, na ordem, cada valor como lista de textos |
+
+A resposta enviada é `resposta` mais os campos preenchidos, cada um sob o próprio `nome`. Exemplo da ação "ajustar" da aprovação das specs:
+
+```json
+{"id": "ajustar", "rotulo": "Ajustar", "resposta": {"decisao": "ajustar"},
+ "campos": [{"nome": "orientacao", "rotulo": "O que mudar nas specs", "tipo": "texto", "obrigatorio": true}]}
+```
+
+**Autoria.** Cada decisão fica no histórico e no relatório com `autor` e `quando`. No servidor de execuções, o autor é a pessoa logada que respondeu. No `langgraph dev`, que não tem login, o autor é `local`.
 
 ## Resultado de uma frente
 
@@ -152,7 +322,7 @@ Tudo fica em `factory/runs/<run-id>/`:
 
 | Arquivo | Conteúdo |
 |---|---|
-| `report.md`, `report.json` | estado final, etapas (resultado, tempo ativo, ferramentas, tokens), commits, perguntas e respostas com a origem (Produto ou humano), pré-revisão, voltas de revisão, decisões humanas e gasto por papel |
+| `report.md`, `report.json` | estado final, etapas (resultado, tempo ativo, ferramentas, tokens), commits, perguntas e respostas com a origem (Produto ou humano), pré-revisão, voltas de revisão, decisões humanas com autor e momento, e gasto por papel |
 | `events.jsonl` | eventos das sessões do agente, no formato do spike |
 | `workspace/` | o clone com a branch da frente |
 | `sandbox.json` | endereço e credenciais do sandbox enquanto ele existe (permissão 600). Depois da remoção, ficam só o `run_id` e a branch |
@@ -171,8 +341,18 @@ Remove sandboxes e revoga chaves de frentes encerradas (com `final.json`) ou sem
 Os unitários não precisam de infraestrutura:
 
 ```bash
-uv run --project factory pytest factory -m "not docker and not litellm"
+uv run --project factory pytest factory -m "not docker and not litellm and not postgres and not keycloak"
 ```
+
+Os do servidor de execuções marcados com `postgres` precisam de um Postgres qualquer (cada teste cria e remove o próprio banco); os marcados com `keycloak` precisam também do Keycloak de desenvolvimento no ar:
+
+```bash
+docker run -d --name orcfactory-test-pg -e POSTGRES_PASSWORD=teste-local -p 127.0.0.1:54329:5432 postgres:17-alpine
+FACTORY_TEST_DATABASE_URL=postgresql://postgres:teste-local@127.0.0.1:54329/postgres \
+  uv run --project factory pytest factory -m "postgres or keycloak"
+```
+
+Os do painel rodam com `npm test` em `factory/panel`. Eles usam sequências de eventos gravadas de frentes reais (`panel/src/fixtures/`); `tests/server/test_panel_fixtures.py` confere que o servidor ainda emite o que está gravado.
 
 Os de integração precisam do gateway da fábrica e da imagem do agente. Eles usam o `mock-model` e não gastam tokens:
 
@@ -180,4 +360,4 @@ Os de integração precisam do gateway da fábrica e da imagem do agente. Eles u
 uv run --project factory pytest factory
 ```
 
-As sondas (`factory/probes/`) registram em `NOTES.md` os fatos que decidiram o desenho. `opencode_api.py` e `product_real.py` gastam alguns centavos do modelo real. `devserver_e2e.py` roda a frente no `langgraph dev` com o `mock-model`.
+As sondas (`factory/probes/`) registram em `NOTES.md` os fatos que decidiram o desenho. `opencode_api.py` e `product_real.py` gastam alguns centavos do modelo real. `devserver_e2e.py` roda a frente no `langgraph dev` com o `mock-model`; `server_e2e.py` faz o mesmo no `factory serve`, com token do Keycloak de desenvolvimento. `panel_demo.py` sobe o servidor com um agente de mentira, para ver o painel sem gastar modelo.
