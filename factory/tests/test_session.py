@@ -286,3 +286,26 @@ def test_without_stop_request_nothing_changes(tmp_path):
     d.send(SID, "k", "faça")
     result = d.follow("apply", SID, check=ok, timeout_active_s=10, expect_send_key="k", should_stop=lambda: False)
     assert result.outcome is Outcome.COMPLETED and api.aborted == []
+
+
+def test_final_text_comes_from_history_when_events_lack_role(tmp_path):
+    """Reconexão rápida: a parte de texto chega pelos eventos sem o message.updated (criado antes da assinatura)."""
+    api = FakeAPI()
+    api.add_user(message_id("k"))
+    api.state = "busy"
+    orphan = ev("message.part.updated", part={"id": "p1", "type": "text", "text": "pong", "messageID": "msg_x", "sessionID": SID})
+    api.q.put(orphan)
+
+    def finish_now(_sid, calls=[]):
+        calls.append(1)
+        if len(calls) == 1:
+            return "busy"
+        if not any(m["info"]["role"] == "assistant" for m in api.msgs):
+            api.add_assistant("pong")
+        return "idle"
+
+    api.status = finish_now
+    api.q.put(ev("session.idle"))
+    result = driver(api, tmp_path).follow("propose", SID, check=ok, timeout_active_s=10, expect_send_key="k")
+    assert result.outcome is Outcome.COMPLETED
+    assert result.counters.last_message == "pong"

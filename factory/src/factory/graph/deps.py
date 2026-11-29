@@ -39,6 +39,7 @@ class Deps(Protocol):
     def product(self, run_id: str) -> ProductAgent: ...
     def review_model(self) -> dict[str, str]: ...
     def spend(self, run_id: str, *, settled: bool = False) -> dict[str, float]: ...
+    def transcripts(self, run_id: str, sessions: dict[str, str]) -> tuple[dict[str, list], dict[str, str]]: ...
     def teardown(self, run_id: str) -> None: ...
 
 
@@ -100,6 +101,19 @@ class RealDeps:
                 except Exception:  # chave já revogada ou gateway fora: o relatório registra o que der
                     continue
         return out
+
+    def transcripts(self, run_id: str, sessions: dict[str, str]) -> tuple[dict[str, list], dict[str, str]]:
+        """Histórico de cada sessão (nome -> sessão). Devolve (gravadas, falhas por nome)."""
+        info = sbx.read_info(self._run_dir(run_id))
+        if info is None:
+            return {}, {name: "sandbox não existe mais" for name in sessions}
+        ok, errors = {}, {}
+        for name, sid in sessions.items():
+            try:
+                ok[name] = sbx.session_messages(info, sid)
+            except Exception as exc:  # sandbox parado, sessão inexistente, rede
+                errors[name] = f"{type(exc).__name__}: {exc}"[:300]
+        return ok, errors
 
     def teardown(self, run_id: str) -> None:
         run_dir = self._run_dir(run_id)

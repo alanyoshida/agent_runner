@@ -10,12 +10,14 @@ dependencies = [
     "langgraph-cli[inmem]>=0.4,<0.5",
     # Servidor de execuções (`factory serve`)
     "fastapi>=0.115",
-    "uvicorn>=0.34",
     "langgraph-checkpoint-postgres>=3.0,<4",
     "psycopg[binary,pool]>=3.2",
     "authlib>=1.6",
     "joserfc>=1.0",
     "itsdangerous>=2.2",
+    # Interface local (`factory ui`) e os dois servidores
+    "starlette>=1.10,<1.11",
+    "uvicorn>=0.55,<0.56",
 ]
 
 [project.scripts]

@@ -7,10 +7,15 @@ Não há validade por tempo: uma frente em pausa não pode perder a credencial.
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 
 import httpx
+
+# O httpx registra a URL de cada requisição em nível INFO, e `/key/info?key=...` carrega a chave virtual.
+# A fábrica (inclusive dentro do langgraph dev) não deixa isso ir para os logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 from factory.config import KEY_OWNER
 
@@ -117,15 +122,23 @@ class Gateway:
         info = resp.json().get("info", {})
         return KeySpend(spend_usd=float(info.get("spend") or 0.0), max_budget_usd=info.get("max_budget"))
 
-    def settled_spend(self, key: str, *, wait_s: float = 20.0, interval_s: float = 2.0) -> KeySpend:
-        """Gasto depois que o LiteLLM grava o lote no banco (chega com alguns segundos de atraso)."""
+    def settled_spend(self, key: str, *, wait_s: float = 20.0, interval_s: float = 2.0, stable_reads: int = 3) -> KeySpend:
+        """Gasto depois que o LiteLLM grava o lote no banco (chega com alguns segundos de atraso).
+
+        Para quando o valor se repete: uma vez, se já é positivo; `stable_reads` vezes seguidas, se é zero
+        (chave que talvez nunca tenha sido usada). Assim uma chave sem uso não segura o encerramento por `wait_s`.
+        """
         last = self.spend(key)
+        repeats = 0
         waited = 0.0
         while waited < wait_s:
             time.sleep(interval_s)
             waited += interval_s
             current = self.spend(key)
-            if current.spend_usd == last.spend_usd and current.spend_usd > 0:
+            repeats = repeats + 1 if current.spend_usd == last.spend_usd else 0
+            if repeats and current.spend_usd > 0:
+                return current
+            if repeats >= stable_reads:
                 return current
             last = current
         return last

@@ -55,6 +55,7 @@ class FrenteEstado(FrenteEntrada, total=False):
     prerevisao: dict[str, Any]
     volta_revisao: int
     sessao_revisor: str
+    sessoes_revisor: Annotated[list[dict[str, Any]], operator.add]  # {"volta", "sessao"}, uma por volta (inclusive refeitas)
     envio_revisor: dict[str, Any]
     veredito: dict[str, Any] | None
     achados: dict[str, Any] | None  # veredito "devolvida" a ser corrigido
@@ -70,3 +71,4 @@ class FrenteEstado(FrenteEntrada, total=False):
     estado_final: str  # "pronta para integrar" | "abandonada" | "falha"
     causa: str
     relatorio: str  # caminho do report.md
+    transcricoes: dict[str, Any]  # {"gravadas": [...], "falhas": {...}} das sessões gravadas no fim

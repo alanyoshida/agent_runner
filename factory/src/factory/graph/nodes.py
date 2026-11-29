@@ -15,6 +15,7 @@ Regras que valem para todos:
 from __future__ import annotations
 
 import functools
+import json
 import re
 import time
 from dataclasses import asdict
@@ -447,6 +448,7 @@ def make_nodes(deps: Deps) -> dict[str, Callable]:
         with deps.open(state["run_id"]) as (_, drv):
             session = drv.create_session(f"frente {state['run_id']}: Revisor, volta {volta}")
         return {"volta_revisao": volta, "sessao_revisor": session, "veredito": None, "falha": None,
+                "sessoes_revisor": [{"volta": volta, "sessao": session}],
                 "envio_revisor": {"chave": f"{state['run_id']}:revisao:{volta}", "texto": review_prompt(state["change"], volta)}}
 
     @guarded(lambda s: "revisao")
@@ -545,13 +547,35 @@ def make_nodes(deps: Deps) -> dict[str, Callable]:
         ok, detail = gitops.deliver(Path(state["repo"]), Path(state["workspace"]), state["branch"])
         return {"entrega": {"ok": ok, "detalhe": detail}, "estado_final": FINAL_READY}
 
+    def save_transcripts(state) -> dict[str, Any]:
+        """Grava o histórico de cada sessão de agente em runs/<id>/sessoes/, antes de remover o sandbox."""
+        sessions = {}
+        if state.get("sessao_dev"):
+            sessions["dev"] = state["sessao_dev"]
+        for s in state.get("sessoes_revisor") or []:
+            sessions[f"revisor-{s['volta']}"] = s["sessao"]  # volta refeita: fica a última sessão
+        if not sessions:
+            return {"gravadas": [], "falhas": {}}
+        try:
+            ok, errors = deps.transcripts(state["run_id"], sessions)
+        except Exception as exc:
+            ok, errors = {}, {name: f"{type(exc).__name__}: {exc}"[:300] for name in sessions}
+        out_dir = Path(state["run_dir"]) / "sessoes"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for name, messages in ok.items():
+            (out_dir / f"{name}.json").write_text(json.dumps({"sessao": sessions[name], "mensagens": messages},
+                                                             ensure_ascii=False))
+        return {"gravadas": sorted(ok), "falhas": errors}
+
     def encerrar(state):
         run_id, run_dir = state["run_id"], Path(state["run_dir"])
         if sbx.is_final(run_dir):
             return {}
         spend: dict[str, float] = {}
         notes = []
+        transcricoes: dict[str, Any] = {}
         if state.get("provisionado"):
+            transcricoes = save_transcripts(state)
             try:
                 spend = deps.spend(run_id, settled=True)
             except Exception as exc:
@@ -561,11 +585,13 @@ def make_nodes(deps: Deps) -> dict[str, Callable]:
             except Exception as exc:
                 notes.append(f"remoção do sandbox falhou: {exc} (rode `factory cleanup`)")
         final_state = dict(state)
+        final_state["transcricoes"] = transcricoes
         if notes:
             final_state["causa"] = "; ".join([state.get("causa") or "", *notes]).strip("; ")
         path = write_report(run_dir, final_state, spend)
         sbx.mark_final(run_dir, {"run_id": run_id, "estado_final": state.get("estado_final"), "causa": final_state.get("causa", "")})
-        return {"relatorio": str(path), "gasto": spend, **({"causa": final_state["causa"]} if notes else {})}
+        return {"relatorio": str(path), "gasto": spend, "transcricoes": transcricoes,
+                **({"causa": final_state["causa"]} if notes else {})}
 
     return {
         "validar_entrada": validar_entrada, "provisionar": provisionar,

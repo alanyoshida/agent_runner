@@ -22,3 +22,6 @@ factory/probes/out/
 factory/repos.toml
 factory/panel/node_modules/
 factory/panel/dist/
+# Interface local (factory/ui): dependências e build
+factory/ui/node_modules/
+factory/ui/dist/

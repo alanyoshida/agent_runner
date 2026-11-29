@@ -30,6 +30,7 @@ def build_report(state: dict[str, Any], spend: dict[str, float]) -> dict[str, An
         "revisoes": reviews,
         "correcoes_triviais": trivial,
         "decisoes_humanas": decisions,
+        "transcricoes": state.get("transcricoes") or {},
         "gasto_usd": spend,
         "gasto_total_usd": round(sum(spend.values()), 6),
     }
@@ -86,6 +87,11 @@ def to_markdown(r: dict[str, Any]) -> str:
             lines.append(f"  - [{f.get('severity')}] {f.get('file')}: {f.get('description')}")
     for t in r.get("correcoes_triviais", []):
         lines.append(f"- Correção trivial: {t.get('status')}" + (f" ({t.get('detail')})" if t.get("detail") else ""))
+    tr = r.get("transcricoes") or {}
+    if tr:
+        lines += ["", "## Transcrições das sessões", ""]
+        lines += [f"- gravada: `sessoes/{n}.json`" for n in tr.get("gravadas", [])]
+        lines += [f"- não gravada: {n} ({e})" for n, e in (tr.get("falhas") or {}).items()]
     if r.get("decisoes_humanas"):
         lines += ["", "## Decisões humanas", ""]
         lines += [f"- {d.get('interrupcao')}: {json.dumps(d.get('resposta'), ensure_ascii=False)}"

@@ -8,9 +8,9 @@ Fábrica de software v0. Uma **frente de trabalho** é um grafo LangGraph que le
 4. Dev apply.
 5. O Revisor híbrido revisa, em até 3 voltas.
 
-O agente (OpenCode) trabalha num sandbox Docker e acessa o modelo pelo gateway LiteLLM, com uma chave virtual por papel.
+O agente (OpenCode) trabalha num sandbox Docker e acessa o modelo pelo gateway LiteLLM, com uma chave virtual por papel. Você acompanha e responde pela interface local (`factory ui`): grafo ao vivo, chat de cada agente e um formulário para cada pausa.
 
-O planejamento está na change [`add-front-graph`](../openspec/changes/add-front-graph/). As verificações que decidiram o desenho ficam em [`NOTES.md`](NOTES.md).
+O planejamento está nas changes arquivadas [`add-front-graph`](../openspec/changes/archive/2026-11-28-add-front-graph/) e [`add-local-ui`](../openspec/changes/archive/2026-11-29-add-local-ui/). As verificações que decidiram o desenho ficam em [`NOTES.md`](NOTES.md).
 
 ## Preparar
 
@@ -56,7 +56,17 @@ Você precisa de Docker com Compose, `uv` e uma chave de provedor de LLM.
    docker build -t orcfactory-agent:0.1 -f factory/docker/Dockerfile.agent factory/docker
    ```
 
-4. Confira tudo:
+4. Construa a interface local. Isso só é preciso uma vez, e de novo quando `factory/ui` mudar. Precisa de Node 24 e npm.
+
+   ```bash
+   npm --prefix factory/ui ci
+   ```
+
+   ```bash
+   npm --prefix factory/ui run build
+   ```
+
+5. Confira tudo:
 
    ```bash
    uv run --project factory factory doctor
@@ -87,34 +97,71 @@ Você precisa de Docker com Compose, `uv` e uma chave de provedor de LLM.
 2. Suba o servidor do grafo:
 
    ```bash
-   uv run --project factory langgraph dev --config factory/langgraph.json --no-browser
+   uv run --project factory langgraph dev --config factory/langgraph.json --no-browser --no-reload
    ```
 
    A API local fica em `http://127.0.0.1:2024`. O envio de traces ao LangSmith fica desligado no `langgraph.json`.
 
-3. Abra o Studio em `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`, escolha o grafo `frente` e preencha:
+   O `--no-reload` é necessário. Sem ele, o `langgraph dev` observa o repositório inteiro e reinicia o servidor a cada arquivo que o Dev grava no workspace da frente (`factory/runs/<id>/workspace`), ou que outra frente grava em outro worktree. Depois de mudar o código da fábrica, reinicie o servidor à mão.
 
-   | Campo | O que é |
-   |---|---|
-   | `item` | o item de roadmap em Markdown, com front matter `title` (e opcionalmente `id`) e a descrição no corpo. Veja `factory/fixtures/item.md` |
-   | `resumo_decisoes` | o resumo de decisões do explore. Pode ficar vazio: o Agente de Produto passa a usar só o item |
-   | `repositorio` | o caminho do repositório-alvo |
-
-   **Atenção à privacidade.** A página do Studio carrega ferramentas de analytics e gravação de sessão de terceiros (veja `NOTES.md`, seção 1.5). O conteúdo que ela exibe, como specs e perguntas, pode sair da sua máquina por elas. Se isso não for aceitável para um repositório, use a API local, descrita abaixo, em vez do Studio.
-
-   **Sem o Studio.** O mesmo fluxo pela API local:
+3. Em outro terminal, suba a interface local:
 
    ```bash
-   T=$(curl -s -X POST localhost:2024/threads -H 'content-type: application/json' -d '{}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["thread_id"])')
-   curl -s -X POST localhost:2024/threads/$T/runs/wait -H 'content-type: application/json' \
-     -d "$(python3 -c 'import json;print(json.dumps({"assistant_id":"frente","input":{"item":open("factory/fixtures/item.md").read(),"resumo_decisoes":"","repositorio":"/tmp/alvo-todo"}}))')"
+   uv run --project factory factory ui
    ```
 
-   Para ver o que está pendente, use `curl -s localhost:2024/threads/$T/state`, campo `tasks[].interrupts`. Para responder:
+   Abra `http://127.0.0.1:8710`. A interface e o servidor só aceitam conexões da própria máquina, funcionam sem internet e não carregam nada de terceiros. As credenciais dos sandboxes ficam no backend e nunca chegam ao navegador.
 
-   ```bash
-   curl -s -X POST localhost:2024/threads/$T/runs/wait -H 'content-type: application/json' -d '{"assistant_id":"frente","command":{"resume":{"decisao":"aprovar"}}}'
-   ```
+## A interface local
+
+- **Frentes.** A lista mostra todas as frentes, em andamento, em pausa e encerradas, com estado, etapa e gasto. As que esperam você aparecem destacadas.
+- **Nova frente.** Preencha três campos:
+
+  | Campo | O que é |
+  |---|---|
+  | item de roadmap | Markdown com front matter `title` (e opcionalmente `id`) e a descrição no corpo. Veja `factory/fixtures/item.md` |
+  | resumo de decisões | opcional. Vazio, o Agente de Produto usa só o item e as suas respostas da frente |
+  | repositório-alvo | o caminho do repositório |
+
+  Ao iniciar, a interface abre a visão da frente.
+- **Visão da frente.** À esquerda fica o grafo ao vivo, e à direita um painel com abas.
+  - **Cores do grafo:**
+
+    | Cor | Estado |
+    |---|---|
+    | verde | visitado |
+    | amarelo | em execução |
+    | vermelho, pulsando | em pausa |
+    | azul | final |
+
+    As saídas para falha e para encerramento aparecem apagadas. A vista centraliza no nó que pede atenção.
+  - **Clique num nó em pausa:** abre a aba **Pausa**, com o formulário daquele tipo de interrupção (veja abaixo). Se a frente recusar a resposta, o motivo aparece e o que você preencheu continua lá.
+  - **Clique num nó de agente:** abre o chat dele, somente leitura e atualizado sozinho.
+    - **Dev:** uma conversa só.
+    - **Revisor:** uma conversa por volta.
+    - **Produto:** as respostas com a fonte citada e a pré-revisão.
+  - **Relatório e Diff:** o relatório da frente e o diff da branch, arquivo por arquivo.
+- **Chat de frente encerrada.** Ele continua disponível pela transcrição gravada no fim, em `runs/<run-id>/sessoes/`. Frentes mais antigas têm o chat reconstruído do `events.jsonl`.
+
+Para desenvolver a interface, rode `factory ui --dev` e `npm --prefix factory/ui run dev`. O Vite fica em `http://127.0.0.1:5173`, com proxy para o backend.
+
+### Sem a interface: Studio ou API local
+
+**Studio.** Ainda funciona, em `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`, grafo `frente`. Atenção à privacidade: a página do Studio carrega analytics e gravação de sessão de terceiros (`NOTES.md`, seção 1.5). O conteúdo que ela exibe, como specs e perguntas, pode sair da sua máquina.
+
+**API local do `langgraph dev`.** O mesmo fluxo, sem nenhuma interface:
+
+```bash
+T=$(curl -s -X POST localhost:2024/threads -H 'content-type: application/json' -d '{}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["thread_id"])')
+curl -s -X POST localhost:2024/threads/$T/runs/wait -H 'content-type: application/json' \
+  -d "$(python3 -c 'import json;print(json.dumps({"assistant_id":"frente","input":{"item":open("factory/fixtures/item.md").read(),"resumo_decisoes":"","repositorio":"/tmp/alvo-todo"}}))')"
+```
+
+O que está pendente aparece em `curl -s localhost:2024/threads/$T/state`, campo `tasks[].interrupts`. Para responder:
+
+```bash
+curl -s -X POST localhost:2024/threads/$T/runs/wait -H 'content-type: application/json' -d '{"assistant_id":"frente","command":{"resume":{"decisao":"aprovar"}}}'
+```
 
 ## Servidor de execuções e painel
 
@@ -125,7 +172,7 @@ O `langgraph dev` serve uma pessoa numa máquina, e a tela dele (o Studio) carre
 - entrega um painel no navegador que não carrega nada de fora da própria origem;
 - retoma sozinho, depois de um reinício, o que estava em andamento, sem reenviar comando ao agente.
 
-A API segue um recorte do [Agent Protocol](https://github.com/langchain-ai/agent-protocol) 0.1.6. O `langgraph dev` continua funcionando para uso local; os dois usam bancos diferentes, então uma frente iniciada num não aparece no outro.
+A API segue um recorte do [Agent Protocol](https://github.com/langchain-ai/agent-protocol) 0.1.6. O `langgraph dev` continua funcionando para uso local, com a interface local (`factory ui`); os dois usam bancos diferentes, então uma frente iniciada num não aparece no outro.
 
 ### Preparar o servidor
 
@@ -324,6 +371,7 @@ Tudo fica em `factory/runs/<run-id>/`:
 |---|---|
 | `report.md`, `report.json` | estado final, etapas (resultado, tempo ativo, ferramentas, tokens), commits, perguntas e respostas com a origem (Produto ou humano), pré-revisão, voltas de revisão, decisões humanas com autor e momento, e gasto por papel |
 | `events.jsonl` | eventos das sessões do agente, no formato do spike |
+| `sessoes/` | transcrição de cada sessão de agente (`dev.json`, `revisor-<volta>.json`), gravada antes de o sandbox ser removido |
 | `workspace/` | o clone com a branch da frente |
 | `sandbox.json` | endereço e credenciais do sandbox enquanto ele existe (permissão 600). Depois da remoção, ficam só o `run_id` e a branch |
 | `final.json` | marcador de frente encerrada, usado pela limpeza |
@@ -358,6 +406,12 @@ Os de integração precisam do gateway da fábrica e da imagem do agente. Eles u
 
 ```bash
 uv run --project factory pytest factory
+```
+
+Os da interface local (`factory ui`):
+
+```bash
+npm --prefix factory/ui test
 ```
 
 As sondas (`factory/probes/`) registram em `NOTES.md` os fatos que decidiram o desenho. `opencode_api.py` e `product_real.py` gastam alguns centavos do modelo real. `devserver_e2e.py` roda a frente no `langgraph dev` com o `mock-model`; `server_e2e.py` faz o mesmo no `factory serve`, com token do Keycloak de desenvolvimento. `panel_demo.py` sobe o servidor com um agente de mentira, para ver o painel sem gastar modelo.

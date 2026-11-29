@@ -627,3 +627,48 @@ def test_readme_examples_are_accepted_by_the_nodes(tmp_path, monkeypatch):
     assert documented_action in payloads["aprovacao_specs"]["acoes"]
     for payload in payloads.values():
         assert {"tipo", "contexto", "respostas_aceitas", "exemplo", "acoes"} <= set(payload)
+
+
+# --- sessões e transcrição (add-local-ui, grupo 1) ------------------------------------------------
+
+def test_three_review_rounds_leave_three_reviewer_sessions(tmp_path):
+    f = _three_returns(tmp_path)
+    f.start()
+    f.resume({"decisao": "aprovar"})
+    f.resume({"decisao": "aceitar"})
+    sessions = f.state()["sessoes_revisor"]
+    assert [s["volta"] for s in sessions] == [1, 2, 3]
+    assert len({s["sessao"] for s in sessions}) == 3
+
+
+def test_redone_review_round_is_recorded(tmp_path):
+    f = Front(tmp_path, {"propose": [("ok", proposes)], "apply": [("ok", applies)],
+                         "revisao": [("text", "sem json"), ("text", "de novo"), APPROVED]})
+    f.start()
+    f.resume({"decisao": "aprovar"})  # veredito inválido duas vezes: falha de etapa
+    out = f.resume({"decisao": "tentar_de_novo"})
+    assert out["estado_final"] == "pronta para integrar"
+    assert [s["volta"] for s in out["sessoes_revisor"]] == [1, 1]
+
+
+def test_transcripts_saved_before_teardown(tmp_path):
+    f = Front(tmp_path, {"propose": [("ok", proposes)], "apply": [("ok", applies)], "revisao": [APPROVED]})
+    f.start()
+    out = f.resume({"decisao": "aprovar"})
+    folder = tmp_path / "runs" / out["run_id"] / "sessoes"
+    dev = json.loads((folder / "dev.json").read_text())
+    assert dev["sessao"] == out["sessao_dev"] and dev["mensagens"]
+    assert (folder / "revisor-1.json").exists()
+    assert f.server.transcript_order == ["transcricao", "teardown"]
+    assert report(out)["transcricoes"]["gravadas"] == ["dev", "revisor-1"]
+
+
+def test_lost_sandbox_transcripts_recorded_in_report(tmp_path):
+    f = Front(tmp_path, {"propose": [("ok", proposes)]})
+    f.server.sandbox_lost = True
+    f.start()
+    out = f.resume({"decisao": "rejeitar"})
+    assert out["estado_final"] == "abandonada"
+    r = report(out)
+    assert r["transcricoes"]["falhas"] == {"dev": "sandbox não existe mais"}
+    assert "não gravada: dev" in (tmp_path / "runs" / out["run_id"] / "report.md").read_text()
