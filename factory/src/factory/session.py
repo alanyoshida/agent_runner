@@ -328,6 +328,20 @@ class SessionDriver:
         text = "\n".join(p.get("text", "") for p in last.get("parts", []) if p.get("type") == "text").strip()
         return True, text
 
+    def _last_assistant_text(self, session_id: str) -> str:
+        """Texto da última mensagem do assistente que tem texto ("" se não houver ou a consulta falhar)."""
+        try:
+            msgs = self.api.messages(session_id)
+        except Exception:
+            return ""
+        for m in reversed(msgs):
+            if m["info"].get("role") != "assistant":
+                continue
+            text = "\n".join(p.get("text", "") for p in m.get("parts", []) if p.get("type") == "text").strip()
+            if text:
+                return text
+        return ""
+
     def _pending(self, session_id: str) -> Question | None:
         pending = self.api.pending_questions(session_id)
         if not pending:
@@ -358,6 +372,11 @@ class SessionDriver:
             return StepResult(Outcome.QUESTION, question.text(), c, question)
 
         def finish() -> StepResult:
+            # O texto final vem do histórico, que é a fonte da verdade: pelos eventos, uma parte de texto
+            # chega sem o papel da mensagem quando ela foi criada antes da assinatura (reconexão rápida).
+            text = self._last_assistant_text(session_id)
+            if text:
+                c.last_message = text
             result = check()
             return StepResult(Outcome.COMPLETED if result.ok else Outcome.INCOMPLETE, result.detail, c)
 

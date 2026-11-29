@@ -37,7 +37,7 @@ BASE = f"http://127.0.0.1:{PORT}"
 
 def start_server(env: dict[str, str], log: Path) -> subprocess.Popen:
     proc = subprocess.Popen(
-        [str(FACTORY_DIR / ".venv" / "bin" / "langgraph"), "dev", "--no-browser", "--host", "127.0.0.1", "--port", str(PORT)],
+        [str(FACTORY_DIR / ".venv" / "bin" / "langgraph"), "dev", "--no-browser", "--no-reload", "--host", "127.0.0.1", "--port", str(PORT)],
         cwd=FACTORY_DIR, env=env, stdout=log.open("a"), stderr=subprocess.STDOUT, start_new_session=True,
     )
     for _ in range(90):

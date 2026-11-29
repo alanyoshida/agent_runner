@@ -77,6 +77,29 @@ def cmd_toy_repo(args: argparse.Namespace) -> int:
     return 0
 
 
+UI_DIST = cfg.FACTORY_DIR / "ui" / "dist"
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    """Sobe a interface local (backend + SPA construída) em 127.0.0.1."""
+    if not (UI_DIST / "index.html").exists():
+        print(f"A interface ainda não foi construída ({UI_DIST}). Rode:\n"
+              "  npm --prefix factory/ui ci\n  npm --prefix factory/ui run build", file=sys.stderr)
+        return 2
+    import uvicorn
+
+    from factory.ui.app import create_app
+
+    try:
+        runs_dir = cfg.Settings.load().runs_dir
+    except cfg.ConfigError:
+        runs_dir = cfg.DEFAULT_RUNS_DIR
+    app = create_app(langgraph_url=args.langgraph, runs_dir=runs_dir, dist_dir=UI_DIST, port=args.port, dev=args.dev)
+    print(f"interface da fábrica em http://127.0.0.1:{args.port} (langgraph dev: {args.langgraph})")
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="factory", description="Entorno da fábrica (a frente roda pelo langgraph dev).")
     sub = p.add_subparsers(dest="command", required=True)
@@ -91,6 +114,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     c = sub.add_parser("cleanup", help="remove sandboxes e chaves de frentes encerradas (nunca as em pausa)")
     c.set_defaults(func=cmd_cleanup)
+
+    u = sub.add_parser("ui", help="sobe a interface local (precisa do langgraph dev no ar e da interface construída)")
+    u.add_argument("--port", type=int, default=8710)
+    u.add_argument("--langgraph", default="http://127.0.0.1:2024", help="endereço da API do langgraph dev")
+    u.add_argument("--dev", action="store_true", help="aceita também a origem do servidor de desenvolvimento do Vite")
+    u.set_defaults(func=cmd_ui)
 
     t = sub.add_parser("toy-repo", help="cria uma cópia git do repositório de exemplo para usar como alvo")
     t.add_argument("dest")

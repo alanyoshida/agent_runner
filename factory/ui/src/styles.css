@@ -1,0 +1,146 @@
+/* Interface local da fábrica. Só fontes do sistema: nada é carregado de fora da máquina. */
+:root {
+  --fundo: #f7f7f5;
+  --superficie: #ffffff;
+  --texto: #1d1d1b;
+  --sutil: #6b6b66;
+  --borda: #dcdcd6;
+  --acento: #2f5fd0;
+  --visitado: #dfe8d6;
+  --visitado-borda: #6f9a52;
+  --execucao: #fff1c7;
+  --execucao-borda: #d49b00;
+  --pausa: #ffd7d2;
+  --pausa-borda: #d2382a;
+  --final: #d6e4ff;
+  --final-borda: #2f5fd0;
+  --erro: #f3c6c6;
+  --add: #1f7a33;
+  --del: #b3261e;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--texto);
+  background: var(--fundo);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #16171a;
+    --superficie: #1f2125;
+    --texto: #e8e8e4;
+    --sutil: #a0a09a;
+    --borda: #3a3c41;
+    --acento: #7ea2ff;
+    --visitado: #2a3a24;
+    --visitado-borda: #8ab96a;
+    --execucao: #43380f;
+    --execucao-borda: #f0b929;
+    --pausa: #4a1f1b;
+    --pausa-borda: #ff6b5b;
+    --final: #1e2a46;
+    --final-borda: #7ea2ff;
+    --erro: #4a1d1d;
+    --add: #6fd18a;
+    --del: #ff8a80;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fundo); }
+a { color: var(--acento); }
+button {
+  font: inherit; cursor: pointer; padding: 6px 14px; border-radius: 6px;
+  border: 1px solid var(--acento); background: var(--acento); color: #fff;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+textarea, input, select {
+  font: inherit; width: 100%; padding: 6px 8px; border-radius: 6px;
+  border: 1px solid var(--borda); background: var(--superficie); color: var(--texto);
+}
+textarea { min-height: 70px; resize: vertical; }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; }
+
+.pagina { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
+.pagina--frente { max-width: none; }
+.cabecalho { display: flex; justify-content: space-between; align-items: center; }
+.sutil, .fonte, .vazio { color: var(--sutil); }
+.problema { color: var(--del); }
+.recusada { color: var(--del); font-weight: 600; }
+.motivo { color: var(--sutil); font-style: italic; }
+
+/* lista */
+table.frentes { width: 100%; border-collapse: collapse; background: var(--superficie); }
+table.frentes th, table.frentes td { padding: 10px; border-bottom: 1px solid var(--borda); text-align: left; }
+table.frentes tbody tr { cursor: pointer; }
+table.frentes tbody tr:hover { background: var(--fundo); }
+.linha--pausa { box-shadow: inset 4px 0 0 var(--pausa-borda); background: var(--pausa); }
+.selo { padding: 2px 8px; border-radius: 10px; font-size: 12px; border: 1px solid var(--borda); }
+.selo--em_pausa { background: var(--pausa); border-color: var(--pausa-borda); }
+.selo--em_andamento { background: var(--execucao); border-color: var(--execucao-borda); }
+.selo--encerrada { background: var(--final); border-color: var(--final-borda); }
+.selo--erro { background: var(--erro); border-color: var(--del); }
+
+/* frente */
+.frente { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(420px, 1fr); gap: 16px; height: calc(100vh - 170px); }
+.grafo { background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; min-height: 400px; }
+.lateral { display: flex; flex-direction: column; min-height: 0; background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; }
+.abas { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--borda); flex-wrap: wrap; }
+.abas button { background: transparent; color: var(--texto); border-color: var(--borda); }
+.abas button.ativa { background: var(--acento); color: #fff; border-color: var(--acento); }
+.conteudo-aba { overflow: auto; padding: 12px; flex: 1; }
+
+/* nós do grafo (classes aplicadas pelo React Flow) */
+.react-flow__node.no {
+  width: 180px; font-size: 12px; border-radius: 6px; padding: 8px;
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borda);
+}
+.react-flow__node.no--visitado { background: var(--visitado); border-color: var(--visitado-borda); }
+.react-flow__node.no--em_execucao { background: var(--execucao); border: 2px solid var(--execucao-borda); }
+.react-flow__node.no--em_pausa {
+  background: var(--pausa); border: 3px solid var(--pausa-borda); font-weight: 700; cursor: pointer;
+  animation: pulsa 1.4s ease-in-out infinite;
+}
+.react-flow__node.no--final { background: var(--final); border: 2px solid var(--final-borda); }
+.react-flow__node.no--erro { background: var(--erro); border: 2px solid var(--del); }
+.react-flow__node.papel--humano { border-style: dashed; }
+@keyframes pulsa { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--pausa-borda) 30%, transparent); } }
+
+/* chat */
+.chat { display: flex; flex-direction: column; gap: 8px; }
+.msg { border: 1px solid var(--borda); border-radius: 8px; padding: 8px 10px; }
+.msg--frente { background: var(--fundo); }
+.msg__autor { font-size: 12px; color: var(--sutil); margin-bottom: 4px; }
+.msg__texto { white-space: pre-wrap; }
+.msg__ferramenta { font-size: 12.5px; margin: 2px 0; }
+.ferramenta { font-weight: 600; }
+.msg__pergunta { background: var(--pausa); border-radius: 6px; padding: 6px; margin-top: 4px; }
+
+/* formulários */
+.form { display: flex; flex-direction: column; gap: 10px; }
+.form label { display: flex; flex-direction: column; gap: 4px; }
+.form label.opcao { flex-direction: row; align-items: center; gap: 6px; }
+.form label.opcao input { width: auto; }
+fieldset { border: 1px solid var(--borda); border-radius: 8px; }
+fieldset.sem-borda { border: 0; padding: 0; margin: 0; }
+fieldset.aguardando { border-color: var(--pausa-borda); }
+.resposta-produto { color: var(--sutil); }
+.aguardando-frente { color: var(--acento); }
+pre.artefato { white-space: pre-wrap; background: var(--fundo); padding: 8px; border-radius: 6px; max-height: 360px; overflow: auto; }
+
+/* diff */
+.patch { background: var(--fundo); padding: 8px; overflow: auto; }
+.add { color: var(--add); }
+.del { color: var(--del); }
+.seletor { display: flex; gap: 6px; align-items: center; max-width: 160px; margin-bottom: 8px; }
+
+/* arestas de falha/encerramento: presentes, mas sem competir com o fluxo principal */
+.react-flow__edge.aresta--secundaria path { opacity: 0.12; }
+.react-flow__edge.aresta--secundaria:hover path { opacity: 0.6; }
+
+/* telas estreitas: grafo em cima, painel embaixo */
+@media (max-width: 960px) {
+  .frente { grid-template-columns: 1fr; height: auto; }
+  .grafo { height: 460px; }
+  .lateral { min-height: 420px; }
+}
+
+button.link { background: none; border: 0; padding: 0; color: var(--acento); text-decoration: underline; }

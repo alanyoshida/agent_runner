@@ -243,6 +243,25 @@ def provision(
         raise
 
 
+def read_info(run_dir: Path) -> SandboxInfo | None:
+    """Dados do sandbox de uma execução, ou None se não há registro ou ele já foi removido. Só lê."""
+    path = run_dir / SANDBOX_FILE
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text())
+    if data.get("removed") or "password" not in data:
+        return None
+    return SandboxInfo(**data)
+
+
+def session_messages(info: SandboxInfo, session_id: str, *, timeout: float = 10) -> list[dict]:
+    """Histórico de uma sessão do OpenCode do sandbox (com a senha, só no host)."""
+    resp = httpx.get(f"http://127.0.0.1:{info.port}/session/{session_id}/message",
+                     auth=("opencode", info.password), timeout=timeout)
+    resp.raise_for_status()
+    return resp.json()
+
+
 def attach(run_id: str, runs_dir: Path, *, ready_timeout_s: float = 60) -> Sandbox:
     """Reencontra o sandbox de uma execução pelo `sandbox.json`. Religa o container se ele estiver parado.
 

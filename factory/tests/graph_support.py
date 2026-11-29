@@ -66,6 +66,8 @@ class FakeServer:
     sessions: list[str] = field(default_factory=list)
     provisioned: list[str] = field(default_factory=list)
     torn_down: list[str] = field(default_factory=list)
+    transcript_order: list[str] = field(default_factory=list)  # "transcricao"/"teardown", para checar a ordem
+    sandbox_lost: bool = False
     calls: list[str] = field(default_factory=list)
 
     def next(self, step: str):
@@ -192,7 +194,15 @@ class FakeDeps:
     def spend(self, run_id, *, settled=False):
         return {"dev": 0.01, "review": 0.002, "product": 0.001}
 
+    def transcripts(self, run_id, sessions):
+        self.server.transcript_order.append("transcricao")
+        if self.server.sandbox_lost:
+            return {}, {name: "sandbox não existe mais" for name in sessions}
+        return {name: [{"info": {"id": f"msg_{name}", "role": "assistant"}, "parts": [{"type": "text", "text": sid}]}]
+                for name, sid in sessions.items()}, {}
+
     def teardown(self, run_id):
+        self.server.transcript_order.append("teardown")
         self.server.torn_down.append(run_id)
 
 

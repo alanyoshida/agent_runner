@@ -19,3 +19,7 @@ factory/.secrets.env
 factory/runs/
 .langgraph_api/
 factory/probes/out/
+
+# Interface local (factory/ui): dependências e build
+factory/ui/node_modules/
+factory/ui/dist/

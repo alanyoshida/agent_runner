@@ -169,3 +169,54 @@ Na segunda frente, a pré-revisão marcava como "decisão sem fonte" o que o usu
 
 - **Variação:** os dois últimos variam entre rodadas mesmo com temperatura zero. A pré-revisão é uma ajuda à leitura humana, não uma garantia de cobertura.
 - **Custo:** US$ 0,005 nas três chamadas.
+
+## Interface local: ponta a ponta com o mock-model (add-local-ui, 4.1)
+
+Montagem: o `langgraph dev` com o `mock-model` e o `factory ui` na porta 8710. A frente foi conduzida pela interface no navegador embutido do app, que alcança o localhost quando a própria página está nele.
+
+- **Lista:** mostrou as 3 frentes anteriores, com estado, estado final, etapa e gasto.
+- **Nova frente:** o formulário de item e repositório abriu a visão da frente.
+- **Pausa:** o nó `humano_falha` apareceu destacado, em vermelho, em poucos segundos, e a aba Pausa abriu sozinha com o formulário de falha de etapa. "Tentar de novo" foi enviado, a interface mostrou "Aguardando a frente…", a frente retomou na mesma sessão e parou de novo. "Abandonar" levou ao estado final "falha".
+- **Chat do Dev:** durante a frente veio do sandbox, com a mensagem do propose e o "pong". Depois do fim veio da transcrição gravada.
+- **Relatório:** mostrou as duas decisões humanas e a transcrição gravada.
+- **Frentes antigas, sem transcrição:** o chat do Dev é reconstruído do `events.jsonl` (47 mensagens, 60 ferramentas e a pergunta). A volta 1 do Revisor aparece com o veredito, o Produto mostra as respostas humanas, e o diff vem por arquivo (9 arquivos).
+- **Rede:** a página só fez requisições para `127.0.0.1:8710`.
+
+Ajustes que o teste no navegador pediu:
+
+- **Grafo ilegível.** Quase todo nó tem aresta condicional para `humano_falha` e `encerrar`, mais de 40 arestas. Essas saídas ficaram apagadas e fora do cálculo de layout, e o fluxo principal passou a ler de cima para baixo. A vista também centraliza no nó em pausa ou em execução.
+- **Mensagem gigante.** O template do `opsx-propose` tem cerca de 16 KB e enterrava a conversa. Textos longos agora aparecem dobrados, com "mostrar tudo".
+- **Pausas iguais não se distinguiam.** O detalhe da frente passou a trazer o id da interrupção, que muda a cada pausa nova.
+- **Encerramento lento.** O `encerrar` levava cerca de 60 s, porque o gasto "assentado" esperava 20 s por chave até ficar positivo, e as chaves sem uso ficam em zero. Agora para quando o valor se repete 3 vezes.
+- **Chave virtual no log.** O log do `langgraph dev` mostrava as chaves virtuais nas URLs (`/key/info?key=...`) registradas pelo `httpx` em nível INFO. A fábrica agora sobe esse logger para WARNING. O log de acesso do próprio LiteLLM ainda mostra a URL.
+
+## Driver: texto final perdido em reconexão rápida
+
+Um teste de integração do driver (`test_reconnect_in_new_process_sees_end_of_step`) falhava de vez em quando: a etapa terminava "concluída", mas com a última mensagem vazia.
+
+**Causa.** Na reconexão rápida, a mensagem do assistente é criada antes de o driver assinar os eventos. Depois disso chegam só as atualizações das partes, sem o `message.updated`. O driver não sabia que aquela parte era do assistente e descartava o texto. Pelo histórico, a mensagem estava completa, com o "pong".
+
+Isso não afetava só o teste. O veredito do Revisor é lido da última mensagem, e uma última mensagem vazia provocaria uma nova tentativa sem motivo ou até uma falha de etapa.
+
+**Correção.** Quando a etapa termina, o texto final é lido do histórico da sessão, que é a fonte da verdade. Reproduzindo o caso 4 vezes seguidas, as 4 deram "pong".
+
+## Interface local: frente real (add-local-ui, 4.2)
+
+Rodada pelo usuário na interface (`factory ui`, `127.0.0.1:8710`), com o modelo real, o `item-ambiguous.md`, o resumo vazio e o alvo `/tmp/alvo-todo-3`. Frente `f20261129-01a2288d`.
+
+| | |
+|---|---|
+| Estado final | pronta para integrar (change `add-task-priority`) |
+| Gasto | US$ 0.0305 (dev 0.0207, review 0.0073, product 0.0025) |
+| Etapas | propose 94 s ativos, apply 41 s (10/10 tarefas, testes passando), revisão 24 s (aprovada na volta 1) |
+| Perguntas | 4, todas respondidas pelo humano no formulário |
+| Specs | aprovadas pelo formulário |
+| Transcrições | `sessoes/dev.json` (37 mensagens) e `sessoes/revisor-1.json` (10) |
+| Limpeza | sem contêiner e sem chave virtual da frente; branch `factory/f20261129-01a2288d` no alvo com os commits de propose e apply |
+
+O que funcionou: a frente foi iniciada, as pausas foram respondidas e o resultado foi visto só pela interface, sem Studio e sem `curl`.
+
+O que atrapalhou:
+
+- **O `langgraph dev` reiniciava no meio da frente.** Sem `--no-reload`, ele observa o repositório inteiro. Cada arquivo que o Dev gravava em `factory/runs/<id>/workspace` provocou um reinício do servidor: foram 3 durante esta frente, em 18:25, 18:28 e 18:29. Arquivos gravados por frentes de outras sessões em `.claude/worktrees/` também provocavam reinícios. A cada reinício, o servidor espera até 180 s (`BG_JOB_SHUTDOWN_GRACE_PERIOD_SECS`) a execução em andamento e depois a cancela. Aqui os trechos terminaram dentro desse prazo. Um apply mais longo teria sido cortado no meio do nó e dependeria da retomada. A interface ficou alguns segundos sem resposta a cada reinício. **Correção:** o README e a sonda `devserver_e2e.py` passaram a usar `--no-reload`.
+- **A pré-revisão acusou "divergente" por detalhes de implementação.** Ela apontou como `decisao_sem_fonte` a leitura de tarefas antigas como prioridade média, o lugar da validação no `main` e a grafia exata dos valores. Apontou também, como fora do escopo, a documentação do `--priority` no README. São escolhas de desenho das specs, não decisões de produto, e o humano aprovou. Fica como ruído conhecido da pré-revisão.
