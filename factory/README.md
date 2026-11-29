@@ -10,7 +10,7 @@ Fábrica de software v0. Uma **frente de trabalho** é um grafo LangGraph que le
 
 O agente (OpenCode) trabalha num sandbox Docker e acessa o modelo pelo gateway LiteLLM, com uma chave virtual por papel. Você acompanha e responde pela interface local (`factory ui`): grafo ao vivo, chat de cada agente e um formulário para cada pausa.
 
-O planejamento está nas changes [`add-front-graph`](../openspec/changes/archive/2026-11-28-add-front-graph/), já arquivada, e [`add-local-ui`](../openspec/changes/add-local-ui/). As verificações que decidiram o desenho ficam em [`NOTES.md`](NOTES.md).
+O planejamento está nas changes arquivadas [`add-front-graph`](../openspec/changes/archive/2026-11-28-add-front-graph/) e [`add-local-ui`](../openspec/changes/archive/2026-11-29-add-local-ui/). As verificações que decidiram o desenho ficam em [`NOTES.md`](NOTES.md).
 
 ## Preparar
 
