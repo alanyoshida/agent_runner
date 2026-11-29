@@ -238,7 +238,7 @@ Sonda: `probes/auth_sse/`. São três peças: um servidor mínimo com a Authlib 
 
 **Configuração do proxy que funcionou.** O `reverse_proxy` do Caddy sem nenhuma opção de flush: ele já descarrega respostas `text/event-stream` na hora. O uvicorn precisa de `--proxy-headers --forwarded-allow-ips 127.0.0.1`, para montar a URL de retorno do login com o endereço público (`https://localhost:4443/auth/callback`).
 
-**Ainda não conferido.** O navegador **através** do proxy com TLS. O navegador embutido recusou o certificado da autoridade interna do Caddy (`ERR_CERT_AUTHORITY_INVALID`), e aceitar um certificado é decisão de quem usa a máquina. As duas metades foram medidas em separado (navegador direto, cliente HTTP pelo proxy); a combinação fica para uma conferência manual ou para a tarefa 9.2.
+**Navegador através do proxy.** Conferido depois, junto com a tarefa 9.2 (seção "Navegador e modelo real", abaixo).
 
 **Achados para a implementação:**
 
@@ -269,11 +269,32 @@ Rodado a partir do worktree, com o gateway que já estava no ar (porta 4410), a 
 - **`FACTORY_SESSION_KEY` só vem do arquivo.** A chave das sessões é lida apenas de `.secrets.env`, não do ambiente do processo; a URL do banco e as variáveis OIDC aceitam os dois.
 - **9.3, convivência.** `probes/devserver_e2e.py` passou com o `langgraph dev` do worktree (interrupção em 8 s, sandbox de pé com o servidor parado, mesma interrupção depois da subida, retomada na mesma sessão, abandono sem sandbox e sem chave). A suíte completa, com Docker, gateway, Postgres e Keycloak e sem os testes `llm` (que gastam tokens do modelo real), deu **213 aprovados** em 7 min 42 s.
 
+### Navegador e modelo real (tarefas 1.5, 5.6 e 9.2), em 29/11/2026
+
+Rodado a partir do worktree, com o gateway que já estava no ar. O Keycloak subiu pelo comando do README, `factory keycloak up`, que só cria o container `keycloak` (`up -d --no-deps`) e não toca no LiteLLM. O Postgres do servidor subiu pelo mesmo `compose.yaml`, só o serviço `server-db`, num projeto compose à parte (`-p orcfactory-verif`), para não criar o volume `server-db` do projeto `orcfactory` com uma senha que o checkout principal não tem. O painel foi construído do zero (`node_modules` e `dist` apagados, `npm ci && npm run build`).
+
+**Navegador.** Google Chrome 158 (`--headless=new`), com um perfil descartável e `--ignore-certificate-errors-spki-list` apontando para a chave da autoridade intermediária do Caddy local: o perfil confia só nela, e nada mudou no perfil da pessoa nem no sistema. O navegador embutido do aplicativo recusa essa autoridade, como registrado na 1.5. O proxy foi o `probes/auth_sse/Caddyfile` (`https://localhost:4443`, `tls internal`, `reverse_proxy 127.0.0.1:4420`), e o servidor subiu com `FACTORY_PUBLIC_URL=https://localhost:4443`.
+
+- **5.6, login pelo Keycloak do comando.** Os dois testes `keycloak` passaram contra ele. No navegador, pelo proxy, `bruno` caiu em "Acesso recusado", com o nome do papel que falta, e `ana` entrou no painel. As variáveis do `.env` são as três do README, com os valores do arquivo do realm.
+- **1.5, navegador através do proxy com TLS.**
+  - O login voltou a `https://localhost:4443/auth/callback`, e o cookie `factory_session` chegou `Secure`, `HttpOnly` e `SameSite=Lax`.
+  - Sem sessão, `/threads/search`, `/api/pending` e o fluxo de eventos responderam 401 pelo proxy.
+  - **Atraso dos eventos.** Uma aba do mesmo Chrome abriu o fluxo da frente pelo proxy durante 15 min e comparou a hora de chegada com o `timestamp` que o servidor põe em cada evento (mesmo relógio). Foram 153 eventos ao vivo, com atraso mínimo de 4 ms, mediana de 6 ms e máximo de 15 ms. Nem o Caddy nem o navegador retiveram nada.
+- **9.2, frente inteira pelo painel, com o modelo real** (`deepseek/deepseek-v4.1-flash-1017` pela OpenRouter, nos três papéis). Entrada: `fixtures/item-ambiguous.md`, resumo de decisões vazio, repositório `toy` (cópia do toy-repo pelo `factory toy-repo`). Frente `f20261129-9a971a0e`, de 11:54:33 a 12:00:40, contando o tempo das decisões.
+  - **Pergunta escalada.** No propose o Dev fez 4 perguntas numa chamada. O Agente de Produto escalou as quatro, com motivo ("o item não define… o resumo e as decisões humanas estão vazios"). O painel mostrou cada pergunta com as opções, o motivo recolhível e o campo "Outra resposta". Respondi pelo formulário com as opções recomendadas.
+  - **Aprovação das specs.** A change `add-task-priority` chegou com proposal, design, spec e tasks. A pré-revisão deu "divergente": uma `contradicao_com_resumo` (a resposta humana dizia "média" e a spec grava `media` em ASCII, aceitando as duas grafias) e duas `decisao_sem_fonte` (código de saída 2 em valor inválido; comportamento com id inexistente). Aprovei pelo painel.
+  - **Interrupção e retomada do apply.** 20 s depois de o apply começar, com 8 ferramentas executadas, o botão "Interromper etapa" e a confirmação levaram à interrupção `falha_etapa` ("interrompida pelo operador") em 5 s. Com "Tentar de novo", o apply terminou em 18 s (9/9 tarefas, testes passando).
+  - **Revisão e entrega.** O Revisor aprovou na 1ª volta (39 s). Estado final **pronta para integrar**. A branch `factory/f20261129-9a971a0e` tem os commits `factory(propose)` e `factory(apply)`, a `main` e a working tree do alvo ficaram intactas, o container foi removido e nenhuma chave da frente ficou ativa no gateway. Os 20 testes da branch passam.
+  - **Autoria.** O relatório lista as três decisões (pergunta, aprovação das specs, falha de etapa) "por **ana**", com a hora de cada uma.
+  - **Gasto:** US$ 0,0266 (Dev US$ 0,0176, Revisor US$ 0,0058, Produto US$ 0,0032).
+  - **Só a origem do servidor.** A aba do painel ficou aberta do login à entrega. O Resource Timing dela registrou 140 requisições (abaixo do limite de 250 do buffer), todas para `https://localhost:4443`: 137 `fetch`, o script, a folha de estilo e o ícone. Reabrindo a execução, a lista e a tela de nova frente numa aba nova, com cada requisição escutada pelo protocolo de depuração do Chrome, foram 17 requisições, todas à mesma origem, e nenhuma falhou.
+- **Defeito encontrado e corrigido.** Na pré-revisão, o painel mostrava as chaves cruas `cause`, `tipo`, `trecho` e `referencia`. Ganharam rótulo em `Context.tsx`, e o teste da pré-revisão passou a conferir isso.
+
 ### O que ainda não foi verificado
 
-- **1.5, navegador através do proxy com TLS.** Segue pendente; a tarefa 9.2 cobre.
-- **5.6, pelo `factory keycloak up`.** O login contra o Keycloak 26.4 com o realm de exemplo passa (`tests/server/test_keycloak.py`, na suíte completa acima) e o texto do README foi seguido na 7.6, mas com o container subido por `docker run`. Falta subir pelo comando, a partir do checkout principal.
-- **9.2, modelo real pelo painel.** Depende de uma pessoa num navegador comum, atrás do proxy com TLS.
+- **Reinício do servidor no meio de uma etapa, com agente real.** A sonda 9.1 derruba o servidor durante uma pausa; com o `mock-model` as etapas duram poucos segundos.
+- **Acesso de outra máquina.** O proxy só escutou em loopback, com a autoridade interna do Caddy; um endereço do time, com certificado público, não foi montado.
+- **Keycloak do time.** A tabela de criação do cliente e do papel no README não foi seguida num Keycloak que não seja o de desenvolvimento, que já vem com tudo pronto no realm.
 
 ### Cenários das specs e onde são conferidos (tarefa 9.4)
 
@@ -295,5 +316,5 @@ O que continua sem teste automatizado, por depender de ambiente:
 
 - **Reinício durante uma etapa, com agente real.** O teste usa o driver falso. A sonda `server_e2e.py` derruba o servidor durante uma pausa, não no meio de uma etapa: com o `mock-model` a etapa dura poucos segundos. (A versão anterior desta tabela dizia que a sonda cobria; não cobre.)
 - **Só alcançável da própria máquina.** Conferido pelo endereço que o servidor passa ao `uvicorn`, não por uma tentativa de conexão de outra máquina.
-- **Requisições só para a origem do servidor, num navegador.** Conferido pela política de conteúdo, pela varredura do código e, à mão, no navegador com o servidor de demonstração; com o modelo real, tarefa 9.2.
+- **Requisições só para a origem do servidor, num navegador.** Conferido pela política de conteúdo, pela varredura do código e, à mão, no navegador com o servidor de demonstração e, com o modelo real e o proxy com TLS, na tarefa 9.2 (140 requisições, todas à origem).
 - **Operação sem identidade no `langgraph dev`.** Conferido pela `devserver_e2e.py`, que passou a registrar o autor: as duas decisões saíram com `local`.

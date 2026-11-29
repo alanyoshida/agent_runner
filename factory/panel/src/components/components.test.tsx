@@ -334,6 +334,12 @@ describe("formulário da decisão", () => {
     expect(screen.getByText("o comando aceita vários identificadores")).toBeInTheDocument();
     expect(screen.getByText("a tarefa concluída some da lista")).toBeInTheDocument();
     expect(screen.getByText("contradiz_item")).toBeInTheDocument();
+    // Os campos de cada divergência e o motivo da indisponibilidade aparecem com rótulo, não com a chave crua.
+    expect(screen.getAllByText("Trecho")).toHaveLength(2);
+    expect(screen.getAllByText("Tipo")).toHaveLength(2);
+    expect(screen.getByText("Motivo da indisponibilidade")).toBeInTheDocument();
+    expect(screen.queryByText("cause")).not.toBeInTheDocument();
+    expect(screen.queryByText("trecho")).not.toBeInTheDocument();
   });
 
   it("pergunta escalada: mostra de onde veio a resposta do Produto e aceita outra resposta ao lado das opções", async () => {

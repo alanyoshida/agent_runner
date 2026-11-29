@@ -6,7 +6,7 @@
 - [x] 1.2 Com um Postgres descartável e `langgraph-checkpoint-postgres` no Python 3.14, parar o grafo da frente numa interrupção num processo e retomá-la em outro processo. Verificar que a interrupção tem o mesmo identificador nos dois e que a retomada conclui. Registrar em `NOTES.md`; se falhar, parar e decidir com o usuário.
 - [x] 1.3 Com o `FakeServer`, encerrar o processo no meio do `dev_acompanhar` e, num processo novo sobre o mesmo checkpointer, chamar o grafo sem entrada nova. Verificar que a etapa termina e que o contador de envios do `FakeServer` mostra um envio só. Registrar em `NOTES.md`; se falhar, parar e decidir com o usuário.
 - [x] 1.4 Num protótipo do `follow` com uma função `should_stop`, medir o tempo entre o pedido de parada e o retorno, com a sessão do `FakeServer` parada sem eventos. Verificar que fica abaixo de 5 segundos e que a sessão recebe o abort. Registrar em `NOTES.md` (D7).
-- [ ] 1.5 Subir o Keycloak de desenvolvimento e um proxy com TLS na frente de um servidor mínimo com uma rota SSE protegida. Verificar que a Authlib conclui o login no Python 3.14, que os eventos chegam ao navegador sem atraso de buffer e que a rota recusa quem não tem sessão. Registrar em `NOTES.md` a configuração do proxy que funcionou.
+- [x] 1.5 Subir o Keycloak de desenvolvimento e um proxy com TLS na frente de um servidor mínimo com uma rota SSE protegida. Verificar que a Authlib conclui o login no Python 3.14, que os eventos chegam ao navegador sem atraso de buffer e que a rota recusa quem não tem sessão. Registrar em `NOTES.md` a configuração do proxy que funcionou.
 
 ## 2. Estrutura, dependências e infraestrutura
 
@@ -37,7 +37,7 @@
 - [x] 5.3 Implementar a dependência de identidade aplicada a todas as rotas, com exceção da saúde e do login, e a exigência do cabeçalho do painel em requisições com cookie que alteram estado. Verificar com um teste que percorre todas as rotas registradas na aplicação e confirma "não autenticado" sem identidade, e com um teste que confirma a recusa de um comando com cookie e sem o cabeçalho.
 - [x] 5.4 Implementar a subida fechada: erro e saída quando falta emissor, cliente ou segredo, quando o documento de descoberta não responde ou quando o endereço público é `http` fora de loopback; escuta em `127.0.0.1` salvo opção explícita. Verificar com testes que cada caso termina com a mensagem que nomeia o problema e que nenhuma porta é aberta.
 - [x] 5.5 Garantir que segredo do cliente, tokens, código de autorização e identificador de sessão não entram em logs. Verificar com um teste que força a falha na troca do código e inspeciona o log capturado.
-- [ ] 5.6 Documentar no `factory/README.md` a criação do cliente e do papel no Keycloak, as variáveis do `.env` e o uso do Keycloak de desenvolvimento. Verificar seguindo o texto num ambiente limpo, com teste `keycloak`: login com o usuário que tem o papel funciona e com o que não tem é recusado.
+- [x] 5.6 Documentar no `factory/README.md` a criação do cliente e do papel no Keycloak, as variáveis do `.env` e o uso do Keycloak de desenvolvimento. Verificar seguindo o texto num ambiente limpo, com teste `keycloak`: login com o usuário que tem o papel funciona e com o que não tem é recusado.
 
 ## 6. Execução e eventos
 
@@ -68,6 +68,6 @@
 ## 9. Integração
 
 - [x] 9.1 Escrever a sonda `factory/probes/server_e2e.py`, equivalente à `devserver_e2e.py` para o servidor novo com token `Bearer` do Keycloak de desenvolvimento: iniciar a frente com o `mock-model`, esperar `falha_etapa`, derrubar o servidor, confirmar que o sandbox continua de pé, subir, responder "tentar de novo" e depois "abandonar". Verificar que o sandbox é removido, as chaves são revogadas e o relatório traz o autor das duas decisões. Registrar o resultado em `NOTES.md`.
-- [ ] 9.2 Com o modelo real e um repositório de exemplo cadastrado, conduzir uma frente inteira pelo painel num navegador comum, atrás do proxy com TLS: login, início, pergunta escalada, aprovação das specs, interrupção e retomada do apply, e entrega. Verificar que a frente termina em "pronta para integrar", que o relatório atribui cada decisão à pessoa logada e que a aba de rede do navegador só mostra requisições à origem do servidor. Registrar em `NOTES.md`.
+- [x] 9.2 Com o modelo real e um repositório de exemplo cadastrado, conduzir uma frente inteira pelo painel num navegador comum, atrás do proxy com TLS: login, início, pergunta escalada, aprovação das specs, interrupção e retomada do apply, e entrega. Verificar que a frente termina em "pronta para integrar", que o relatório atribui cada decisão à pessoa logada e que a aba de rede do navegador só mostra requisições à origem do servidor. Registrar em `NOTES.md`.
 - [x] 9.3 Confirmar a convivência: rodar a `devserver_e2e.py` e a suíte completa de testes depois de tudo. Verificar que ambas passam e que o `langgraph dev` continua servindo o grafo `frente`.
 - [x] 9.4 Rodar `openspec validate add-run-server-and-panel --strict` e conferir cada cenário das specs contra um teste ou uma verificação registrada. Verificar que a validação passa e anotar em `NOTES.md` qualquer cenário coberto só por verificação manual.
