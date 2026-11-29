@@ -59,8 +59,6 @@ A frente SHALL commitar no clone, numa branch `factory/<run-id>`, o resultado de
 ### Requirement: Pausa humana por interrupção
 Toda decisão humana SHALL ser feita por uma interrupção do grafo. A interrupção MUST trazer o tipo da decisão, o contexto necessário para decidir e as respostas aceitas. A frente MUST ficar parada até receber uma resposta válida.
 
-As respostas aceitas MUST vir também de forma estruturada: uma lista de ações, cada uma com identificador, rótulo e os campos que aceita. Cada campo traz nome, tipo, se é obrigatório e, quando couber, as opções. Essa lista MUST bastar para montar um formulário sem conhecer o tipo da decisão.
-
 Uma resposta inválida MUST ser recusada, e a interrupção continua pendente.
 
 #### Scenario: Interrupção pendente
@@ -72,6 +70,9 @@ Uma resposta inválida MUST ser recusada, e a interrupção continua pendente.
 - **WHEN** a interrupção recebe uma resposta fora das aceitas
 - **THEN** a resposta é recusada com o motivo
 - **AND** a mesma interrupção volta a ficar pendente
+
+### Requirement: Respostas aceitas estruturadas
+Toda interrupção SHALL trazer as respostas aceitas também de forma estruturada: uma lista de ações, cada uma com identificador, rótulo e os campos que aceita. Cada campo traz nome, tipo, se é obrigatório e, quando couber, as opções. Essa lista MUST bastar para montar um formulário sem conhecer o tipo da decisão.
 
 #### Scenario: Ações da aprovação das specs
 - **WHEN** a frente pede a aprovação das specs
