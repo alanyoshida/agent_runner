@@ -20,6 +20,7 @@ import subprocess
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -57,6 +58,7 @@ class SandboxInfo:
     branch: str
     keys: dict[str, str] = field(default_factory=dict)  # papel -> chave virtual
     models: dict[str, str] = field(default_factory=dict)  # papel -> alias do gateway
+    flow: bool = False  # sandbox de um Run de fluxo declarado (saída controlada, um agente por papel)
 
 
 @dataclass
@@ -243,6 +245,137 @@ def provision(
         raise
 
 
+# --- sandbox de um Run de fluxo declarado (change add-declarative-flows) --------------------------------
+FLOW_CONFIG_FILE = "opencode.json"
+FLOW_TOOLS = ("read", "edit", "glob", "grep", "list", "bash", "webfetch")
+
+
+def key_env(agent: str) -> str:
+    return "FACTORY_KEY_" + re.sub(r"[^A-Z0-9]", "_", agent.upper())
+
+
+def flow_opencode_config(agents: dict[str, Any]) -> dict[str, Any]:
+    """`opencode.json` de um Run (design D6): um provider e um agente do OpenCode por agente do fluxo.
+
+    `agents` mapeia o nome para o documento `Agent` (usa `spec.model`, `spec.system_prompt` e `spec.tools`).
+    As chaves não entram aqui: cada provider lê a sua de uma variável de ambiente do container.
+    """
+    providers: dict[str, Any] = {}
+    oc_agents: dict[str, Any] = {}
+    for name, doc in sorted(agents.items()):
+        spec = doc.spec
+        provider = f"litellm-{name}"
+        providers[provider] = {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": f"LiteLLM ({name})",
+            "options": {"baseURL": "{env:FACTORY_LLM_BASE_URL}", "apiKey": f"{{env:{key_env(name)}}}"},
+            "models": {spec.model: {"name": spec.model, "tool_call": True}},
+        }
+        permission = {tool: getattr(spec.tools, tool) for tool in FLOW_TOOLS}
+        permission.update({"question": "deny", "task": "deny", "external_directory": "deny", "todowrite": "allow"})
+        oc_agents[name] = {"mode": "primary", "model": f"{provider}/{spec.model}", "prompt": spec.system_prompt,
+                           "permission": permission}
+    first = oc_agents[sorted(oc_agents)[0]]["model"]
+    return {
+        "$schema": "https://opencode.ai/config.json",
+        "autoupdate": False,
+        "share": "disabled",
+        "provider": providers,
+        "enabled_providers": sorted(providers),
+        "model": first,
+        "small_model": first,
+        "agent": oc_agents,
+        "permission": {"read": "allow", "edit": "allow", "glob": "allow", "grep": "allow", "list": "allow",
+                       "bash": "allow", "webfetch": "deny", "question": "deny", "task": "deny",
+                       "external_directory": "deny", "todowrite": "allow"},
+    }
+
+
+def image_exists(image: str) -> bool:
+    return _docker("image", "inspect", image, check=False).returncode == 0
+
+
+def provision_flow(
+    run_id: str,
+    settings: Settings,
+    gateway: Gateway,
+    *,
+    image: str,
+    agents: dict[str, Any],
+    scope: str | None,
+    ready_timeout_s: float | None = None,
+    extra_networks: tuple[str, ...] = (),
+) -> Sandbox:
+    """Sandbox de um Run de fluxo: imagem do template, pasta de trabalho vazia, um agente do OpenCode por agente
+    do fluxo, uma chave virtual por agente e a saída controlada pelo escopo (ou só o gateway, sem escopo).
+
+    Recusa, antes de criar qualquer coisa, modelo sem preço e imagem ausente. Se algo falhar no caminho, remove
+    o que foi criado. `extra_networks` liga a saída a outras redes do Docker e as deixa fora das exclusões
+    (usado pelos testes para simular a LAN).
+    """
+    from factory.flows import egress
+
+    if not RUN_ID_RE.match(run_id):
+        raise SandboxError(f"run_id inválido: {run_id!r}")
+    models = {name: doc.spec.model for name, doc in agents.items()}
+    unpriced = gateway.unpriced(sorted(set(models.values())))
+    if unpriced:
+        raise SandboxError("modelo sem preço no gateway: " + ", ".join(unpriced)
+                           + ". Sem preço o gasto não é contabilizado e o orçamento não corta nada.")
+    for needed in (image, egress.EGRESS_IMAGE):
+        if not image_exists(needed):
+            raise SandboxError(f"a imagem {needed} não existe nesta máquina; rode `factory images build`")
+
+    run_dir = (settings.runs_dir / run_id).resolve()
+    (run_dir / "workspace").mkdir(parents=True, exist_ok=True)
+    plan = egress.plan(run_id, scope, free_port())
+    if extra_networks:
+        plan.exclusions = egress.exclusions_without(plan.exclusions, extra_networks)
+        plan.extra_networks = list(extra_networks)
+    info = SandboxInfo(run_id=run_id, container=f"orcfactory-{run_id}", port=plan.port,
+                       password=secrets.token_urlsafe(24), branch="", models=models, flow=True)
+    sandbox = Sandbox(info=info, run_dir=run_dir)
+    try:
+        for name, doc in agents.items():
+            info.keys[name] = gateway.create_key(run_id, name, max_budget_usd=float(doc.spec.budget_usd),
+                                                 models=[doc.spec.model], runs_dir=str(run_dir.parent)).key
+        _save(sandbox)
+        (run_dir / FLOW_CONFIG_FILE).write_text(json.dumps(flow_opencode_config(agents), indent=2, ensure_ascii=False))
+        egress.up(plan, run_dir)
+        env_file = run_dir / ".sandbox.env"
+        _write_private(env_file, "\n".join([
+            f"FACTORY_LLM_BASE_URL={plan.llm_base_url}",
+            *(f"{key_env(name)}={key}" for name, key in info.keys.items()),
+            f"OPENCODE_SERVER_PASSWORD={info.password}",
+            "OPENCODE_CONFIG=/opt/orcstrator/opencode.json",
+        ]) + "\n")
+        try:
+            _docker(
+                "run", "-d",
+                "--name", info.container,
+                "--label", f"{SANDBOX_LABEL}={run_id}",
+                "--label", f"{SANDBOX_LABEL}.runs_dir={run_dir.parent}",
+                "--user", f"{os.getuid()}:{os.getgid()}",
+                "--cap-drop", "ALL",
+                "--security-opt", "no-new-privileges",
+                "--cpus", "2", "--memory", "2g", "--pids-limit", "512",
+                "--network", f"container:{plan.owner_container}",
+                "-v", f"{sandbox.workspace}:/workspace",
+                "-v", f"{run_dir / FLOW_CONFIG_FILE}:/opt/orcstrator/opencode.json:ro",
+                "--env-file", str(env_file),
+                "-w", "/workspace",
+                "--entrypoint", "opencode",
+                image, "serve", "--hostname", "0.0.0.0", "--port", str(CONTAINER_PORT),
+            )
+        finally:
+            env_file.unlink(missing_ok=True)
+        _wait_ready(sandbox, ready_timeout_s or settings.ready_timeout_s)
+        return sandbox
+    except BaseException:
+        _discard(sandbox, gateway)
+        raise
+
+
 def read_info(run_dir: Path) -> SandboxInfo | None:
     """Dados do sandbox de uma execução, ou None se não há registro ou ele já foi removido. Só lê."""
     path = run_dir / SANDBOX_FILE
@@ -273,6 +406,16 @@ def attach(run_id: str, runs_dir: Path, *, ready_timeout_s: float = 60) -> Sandb
         raise SandboxLost(f"sem registro do sandbox de {run_id} ({path})")
     info = SandboxInfo(**json.loads(path.read_text()))
     sandbox = Sandbox(info=info, run_dir=run_dir)
+    if info.flow:
+        from factory.flows import egress
+
+        plan = egress.load(run_dir)
+        if plan is None:
+            raise SandboxError(f"o Run {run_id} não tem o plano da saída controlada ({run_dir / egress.EGRESS_FILE})")
+        try:
+            egress.ensure(plan, run_dir)
+        except egress.EgressError as exc:
+            raise SandboxError(f"a saída controlada não pôde ser recriada: {exc}") from None
     state = container_state(info.container)
     if state is None:
         raise SandboxLost(f"o sandbox de {run_id} foi perdido; o último commit conferido está em {sandbox.workspace}")
@@ -284,6 +427,10 @@ def attach(run_id: str, runs_dir: Path, *, ready_timeout_s: float = 60) -> Sandb
 
 def _discard(sandbox: Sandbox, gateway: Gateway) -> None:
     _docker("rm", "-f", sandbox.container, check=False)
+    if sandbox.info.flow or (sandbox.run_dir / "egress.json").exists():
+        from factory.flows import egress
+
+        egress.down(sandbox.run_id)
     gateway.revoke_run(sandbox.run_id)
     path = sandbox.run_dir / SANDBOX_FILE
     if path.exists():
@@ -298,7 +445,10 @@ def remove(sandbox: Sandbox, gateway: Gateway) -> None:
 
 def cleanup_run(run_id: str, run_dir: Path, gateway: Gateway) -> None:
     """Remove o container e revoga as chaves de uma execução, exista ou não o `sandbox.json`."""
+    from factory.flows import egress
+
     _docker("rm", "-f", f"orcfactory-{run_id}", check=False)
+    egress.down(run_id)
     gateway.revoke_run(run_id)
     path = run_dir / SANDBOX_FILE
     if path.exists():
@@ -335,16 +485,21 @@ def cleanup(gateway: Gateway, *, runs_dir: Path) -> list[str]:
     Uma frente em pausa (pasta sem `final.json`) nunca é tocada, por mais tempo que esteja parada.
     Só considera sandboxes e chaves criados para esta mesma pasta de execuções.
     """
+    from factory.flows import egress
+
     cleaned: list[str] = []
     runs_dir = runs_dir.resolve()
     containers = list_sandboxes(runs_dir)
     keys = gateway.run_keys(runs_dir=str(runs_dir))
-    for run_id in sorted(set(containers) | set(keys)):
+    with_egress = egress.runs_with_egress(runs_dir)
+    for run_id in sorted(set(containers) | set(keys) | with_egress):
         run_dir = runs_dir / run_id
         if run_dir.exists() and not is_final(run_dir):
             continue
         if run_id in containers:
             _docker("rm", "-f", containers[run_id], check=False)
+        if run_id in with_egress:
+            egress.down(run_id)
         for _, token in keys.get(run_id, []):
             gateway.revoke(token)
         cleaned.append(run_id)

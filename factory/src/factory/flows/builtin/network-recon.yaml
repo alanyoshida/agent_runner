@@ -1,0 +1,238 @@
+apiVersion: orcstrator/v1alpha1
+kind: FlowTemplate
+metadata:
+  name: network-recon
+  description: Inventories live hosts, open ports and services inside an authorized IPv4 range, with a human-approved plan.
+spec:
+  arguments:
+    parameters:
+      - name: scope
+        type: cidr
+        required: true
+        description: Authorized IPv4 range. The sandbox can reach only this range and the LLM gateway.
+      - name: objective
+        type: string
+        default: Inventory live hosts and exposed services.
+      - name: language
+        type: string
+        default: Portuguese (Brazil)
+        description: Language of the final report.
+  sandbox:
+    image: orcfactory-recon:0.1
+    egress: "{{ workflow.parameters.scope }}"
+  tasks:
+    - name: plan
+      agent:
+        ref: recon-planner
+        prompt: |
+          Authorized scope: {{ workflow.parameters.scope }}
+          Objective: {{ workflow.parameters.objective }}
+
+          1. Discover live hosts in the scope with the unprivileged host discovery allowed by your rules.
+             For a range larger than /24, discover only what the objective needs and explain it in `notes`.
+          2. Propose the targets to scan: one per live host (or per small group of addresses), each with
+             the techniques you expect the scanner to use and why. Use only techniques the scanner may run:
+             "tcp-connect port scan", "service/version detection" and "banner grab" (no SYN, UDP or OS scans).
+          3. Write `plan.json` following the schema. Every `address` must be inside the scope.
+        output:
+          file: plan.json
+          schema:
+            $schema: https://json-schema.org/draft/2020-12/schema
+            type: object
+            required: [targets, notes]
+            additionalProperties: false
+            properties:
+              targets:
+                type: array
+                items:
+                  type: object
+                  required: [id, address, techniques, rationale]
+                  additionalProperties: false
+                  properties:
+                    id: {type: string, pattern: "^[a-z0-9][a-z0-9-]{0,40}$"}
+                    address: {type: string, format: x-in-scope}
+                    techniques: {type: array, items: {type: string}}
+                    rationale: {type: string}
+              notes: {type: string}
+    - name: approve-plan
+      dependencies: [plan]
+      gate:
+        title: Approve the reconnaissance plan
+        context:
+          scope: "{{ workflow.parameters.scope }}"
+          plan: "{{ tasks.plan.outputs }}"
+        actions:
+          - id: approve
+            label: Approve and scan
+            effect: continue
+          - id: adjust
+            label: Adjust the plan
+            effect: {rerun: plan}
+            fields:
+              - {name: guidance, label: What to change in the plan, type: text, required: true}
+          - id: reject
+            label: Reject
+            effect: reject
+    - name: rounds
+      dependencies: [approve-plan]
+      repeatUntil:
+        condition: "{{ tasks.consolidate.outputs.complete }}"
+        maxIterations: 2
+        tasks:
+          - name: pick
+            agent:
+              ref: recon-planner
+              prompt: |
+                Round {{ loop.iteration }} of the reconnaissance of {{ workflow.parameters.scope }}.
+                Approved plan: {{ tasks.plan.outputs }}
+
+                - In round 1, select every target of the approved plan.
+                - In later rounds, read `rounds/<previous round>/consolidated.json` and select only the
+                  points listed in its `gaps`, each as a target with the address and the ports to look at.
+                Write `rounds/{{ loop.iteration }}/targets.json` following the schema.
+              output:
+                file: "rounds/{{ loop.iteration }}/targets.json"
+                schema:
+                  $schema: https://json-schema.org/draft/2020-12/schema
+                  type: object
+                  required: [targets]
+                  properties:
+                    targets:
+                      type: array
+                      items:
+                        type: object
+                        required: [id, address]
+                        properties:
+                          id: {type: string, pattern: "^[a-z0-9][a-z0-9-]{0,40}$"}
+                          address: {type: string, format: x-in-scope}
+                          ports: {type: string}
+                          techniques: {type: array, items: {type: string}}
+          - name: scan
+            dependencies: [pick]
+            forEach:
+              items: "{{ tasks.pick.outputs.targets }}"
+              as: target
+              parallelism: 2
+              agent:
+                ref: recon-scanner
+                prompt: |
+                  Target `{{ target.id }}`: {{ target.address }}
+                  Details from the plan: {{ target }}
+                  Objective: {{ workflow.parameters.objective }}
+
+                  Scan this target within your rules and write
+                  `rounds/{{ loop.iteration }}/findings/{{ target.id }}.json` following the schema.
+                output:
+                  file: "rounds/{{ loop.iteration }}/findings/{{ target.id }}.json"
+                  schema:
+                    $schema: https://json-schema.org/draft/2020-12/schema
+                    type: object
+                    required: [target, reachable, hosts, incomplete, notes]
+                    properties:
+                      target: {type: string}
+                      reachable: {type: boolean}
+                      hosts:
+                        type: array
+                        items:
+                          type: object
+                          required: [address, ports]
+                          properties:
+                            address: {type: string, format: x-in-scope}
+                            hostname: {type: string}
+                            ports:
+                              type: array
+                              items:
+                                type: object
+                                required: [port, protocol, state, evidence]
+                                properties:
+                                  port: {type: integer, minimum: 1, maximum: 65535}
+                                  protocol: {enum: [tcp, udp]}
+                                  state: {enum: [open, closed, filtered]}
+                                  service: {type: string}
+                                  version: {type: string}
+                                  evidence: {type: string, minLength: 1}
+                      incomplete: {type: array, items: {type: string}}
+                      notes: {type: string}
+          - name: consolidate
+            dependencies: [scan]
+            aggregate:
+              from: scan
+              agent:
+                ref: recon-planner
+                prompt: |
+                  Round {{ loop.iteration }}. The findings of this round, one per target, are below.
+
+                  Merge them with `rounds/<previous round>/consolidated.json`, if it exists, into one inventory.
+                  Mark `complete: true` only when nothing worth a second look is left; otherwise list each
+                  open question in `gaps` (address, ports and why). Write
+                  `rounds/{{ loop.iteration }}/consolidated.json` following the schema.
+                output:
+                  file: "rounds/{{ loop.iteration }}/consolidated.json"
+                  schema:
+                    $schema: https://json-schema.org/draft/2020-12/schema
+                    type: object
+                    required: [complete, hosts, unreachable, gaps]
+                    properties:
+                      complete: {type: boolean}
+                      hosts:
+                        type: array
+                        items:
+                          type: object
+                          required: [address, ports]
+                          properties:
+                            address: {type: string, format: x-in-scope}
+                            hostname: {type: string}
+                            ports:
+                              type: array
+                              items:
+                                type: object
+                                required: [port, protocol, state, evidence]
+                                properties:
+                                  port: {type: integer}
+                                  protocol: {enum: [tcp, udp]}
+                                  state: {enum: [open, closed, filtered]}
+                                  service: {type: string}
+                                  version: {type: string}
+                                  evidence: {type: string}
+                      unreachable:
+                        type: array
+                        items:
+                          type: object
+                          required: [target, reason]
+                          properties:
+                            target: {type: string}
+                            reason: {type: string}
+                      gaps:
+                        type: array
+                        items:
+                          type: object
+                          required: [address, reason]
+                          properties:
+                            address: {type: string, format: x-in-scope}
+                            ports: {type: string}
+                            reason: {type: string}
+    - name: report
+      dependencies: [rounds]
+      agent:
+        ref: recon-planner
+        prompt: |
+          Write the final report of the reconnaissance of {{ workflow.parameters.scope }} in
+          {{ workflow.parameters.language }}, as Markdown, to `report.md`.
+
+          Consolidated inventory: {{ tasks.consolidate.outputs }}
+          Approved plan: {{ tasks.plan.outputs }}
+
+          Structure: a short summary; one section per host with a table of port, protocol, state, service,
+          version and evidence; the targets that could not be reached, with the reason; and the gaps that
+          remain. Do not invent findings: everything must come from the inventory.
+        output:
+          file: report.md
+  layout:
+    positions:
+      plan: {x: 0, y: 0}
+      approve-plan: {x: 0, y: 120}
+      rounds: {x: 0, y: 240}
+      pick: {x: 0, y: 280}
+      scan: {x: 0, y: 380}
+      consolidate: {x: 0, y: 480}
+      report: {x: 0, y: 620}

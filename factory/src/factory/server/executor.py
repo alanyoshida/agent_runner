@@ -89,7 +89,9 @@ class Executor:
     def submit(self, run: dict[str, Any], agent_id: str) -> None:
         """Roda em segundo plano uma execução já registrada em `runs` como em andamento."""
         thread_id = run["thread_id"]
-        worker = threading.Thread(target=self._work, args=(run, self.agents[agent_id]),
+        for_thread = getattr(self.agents, "for_thread", None)
+        agent = for_thread(thread_id, agent_id) if for_thread else self.agents[agent_id]
+        worker = threading.Thread(target=self._work, args=(run, agent),
                                   name=f"run-{thread_id[:8]}", daemon=True)
         with self._lock:
             self._threads[run["run_id"]] = worker

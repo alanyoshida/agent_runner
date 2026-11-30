@@ -18,6 +18,7 @@ import uvicorn
 from factory.server import startup
 from factory.server.app import create_app
 
+from flows.flow_support import FakeAgents, FakeFlowDeps
 from graph_support import FakeDeps, FakeProduct, FakeServer, make_target
 
 ITEM = "---\nid: item-1\ntitle: Marcar tarefa como concluída\n---\n\nAdicionar o comando `done <id>`.\n"
@@ -38,9 +39,12 @@ class GatedDeps(FakeDeps):
 
 class Site:
     def __init__(self, tmp_path: Path, database_url: str, issuer: Any, script: dict[str, list] | None = None,
-                 product: FakeProduct | None = None, *, fake_server: FakeServer | None = None, **overrides: Any) -> None:
+                 product: FakeProduct | None = None, *, fake_server: FakeServer | None = None,
+                 flow_script: dict[str, list] | None = None, seed: bool = False, **overrides: Any) -> None:
         self.tmp, self.database_url, self.issuer = tmp_path, database_url, issuer
         self.fake = fake_server or FakeServer(script=script or {})
+        self.flow_agents = FakeAgents(flow_script or {})
+        self.seed = seed  # o servidor de verdade sempre cadastra o fluxo de exemplo; os testes, só quando pedem
         self.product = product or FakeProduct()
         self.repos_file = tmp_path / "repos.toml"
         if not self.repos_file.exists():
@@ -57,9 +61,10 @@ class Site:
     # --- ciclo de vida --------------------------------------------------------------------------
     def up(self) -> None:
         self.deps = GatedDeps(self.fake, self.tmp / "runs", self.product)
+        self.flow_deps = FakeFlowDeps(self.tmp / "runs", self.flow_agents)
         cfg = self.issuer.settings(database_url=self.database_url, repos_file=self.repos_file,
                                    panel_dist=self.tmp / "dist", **self.overrides)
-        self.ctx = startup.build_context(cfg, deps=self.deps)
+        self.ctx = startup.build_context(cfg, deps=self.deps, flow_deps=self.flow_deps, seed=self.seed)
         self.ctx.stream_keepalive_s = 0.5
         config = uvicorn.Config(create_app(self.ctx), host="127.0.0.1", port=0, log_level="warning",
                                 timeout_graceful_shutdown=1)
@@ -103,6 +108,19 @@ class Site:
         thread_id = thread_id or self.new_thread()
         response = self.command(thread_id, "run.start", {
             "assistant_id": "frente", "input": {"item": item, "resumo_decisoes": "", "repositorio": repo}}, **kw)
+        assert response.status_code == 200, response.text
+        return thread_id
+
+    def save(self, coll: str, document: dict[str, Any], **kw: Any) -> dict[str, Any]:
+        response = self.http.post(f"/api/catalog/{coll}", json={"document": document}, **kw)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def start_flow(self, template: str, arguments: dict[str, Any], thread_id: str | None = None,
+                   version: int | None = None, **kw: Any) -> str:
+        thread_id = thread_id or self.new_thread()
+        body: dict[str, Any] = {"arguments": arguments, **({"version": version} if version else {})}
+        response = self.command(thread_id, "run.start", {"assistant_id": template, "input": body}, **kw)
         assert response.status_code == 200, response.text
         return thread_id
 

@@ -14,8 +14,9 @@ from dataclasses import replace
 from typing import Any
 
 from factory.config import LOOPBACK_HOSTS, ConfigError, ServerSettings
+from factory.flows.catalog import Catalog, seed_builtin
 from factory.server import db
-from factory.server.agents import frente_agent
+from factory.server.agents import AgentRegistry, frente_agent
 from factory.server.app import ServerContext, create_app
 from factory.server.auth import Auth, AuthSetupError
 from factory.server.executor import Broker, Executor
@@ -51,7 +52,7 @@ def check_settings(settings: ServerSettings) -> None:
         raise ConfigError("o servidor não sobe:\n  - " + "\n  - ".join(problems))
 
 
-def build_context(settings: ServerSettings, *, deps: Any = None) -> ServerContext:
+def build_context(settings: ServerSettings, *, deps: Any = None, flow_deps: Any = None, seed: bool = True) -> ServerContext:
     """Monta o servidor sobre o banco: esquema, trava, checkpointer, grafo, executor e autenticação.
 
     Levanta `ConfigError`, `AuthSetupError`, `db.InstanceActive` ou erro de conexão sem deixar nada aberto.
@@ -73,11 +74,20 @@ def build_context(settings: ServerSettings, *, deps: Any = None) -> ServerContex
     store = Store(pool)
     auth.sessions = store
     broker = Broker()
-    agent = frente_agent(checkpointer=db.make_checkpointer(pool), deps=deps)
-    agents = {agent.agent_id: agent}
+    checkpointer = db.make_checkpointer(pool)
+    agent = frente_agent(checkpointer=checkpointer, deps=deps)
+    catalog = Catalog(pool)
+    seeded = seed_builtin(catalog) if seed else []
+    if seeded:
+        log.info("fluxo de exemplo cadastrado no catálogo: %s", ", ".join(seeded))
+    if flow_deps is None:
+        from factory.flows.deps import RealFlowDeps
+
+        flow_deps = RealFlowDeps()
+    agents = AgentRegistry({agent.agent_id: agent}, catalog=catalog, checkpointer=checkpointer, flow_deps=flow_deps)
     return ServerContext(settings=settings, store=store, auth=auth, agents=agents,
                          executor=Executor(agents, store, broker), repos=Repos(settings.repos_file), broker=broker,
-                         on_shutdown=[pool.close, lock.release])
+                         catalog=catalog, on_shutdown=[pool.close, lock.release])
 
 
 def serve(host: str | None = None, settings: ServerSettings | None = None) -> int:

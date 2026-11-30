@@ -123,6 +123,9 @@ class Settings:
     product_max_tokens: int = 8000
     product_reasoning: str = "low"
     product_timeout_s: float = 180
+    # Redes do Docker que a saída controlada dos fluxos também alcança, fora das exclusões (laboratório e
+    # testes). Vazio por padrão: um Run só alcança o CIDR dele pela rede da máquina.
+    flow_lab_networks: tuple[str, ...] = ()
 
     def alias(self, role: str) -> str:
         """Alias do gateway usado por um papel (o mock-model, no modo de teste do encanamento)."""
@@ -156,6 +159,7 @@ class Settings:
             product_max_tokens=int(get("FACTORY_PRODUCT_MAX_TOKENS", "8000")),
             product_reasoning=values.get("FACTORY_PRODUCT_REASONING", os.environ.get("FACTORY_PRODUCT_REASONING", "low")).strip(),
             product_timeout_s=float(get("FACTORY_PRODUCT_TIMEOUT_S", "180")),
+            flow_lab_networks=tuple(n.strip() for n in get("FACTORY_FLOW_LAB_NETWORKS", "").split(",") if n.strip()),
         )
 
 

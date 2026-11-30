@@ -35,6 +35,28 @@ model_list:
       output_cost_per_token: os.environ/LLM_PRODUCT_OUTPUT_COST_PER_TOKEN
       cache_read_input_token_cost: os.environ/LLM_CACHE_READ_COST_PER_TOKEN
 
+  # Agentes do fluxo de reconhecimento de rede (src/factory/flows/builtin). Usam o modelo e o preço do Dev;
+  # para trocar, aponte estes aliases para outras variáveis ou edite o modelo dos agentes no painel.
+  - model_name: recon-planner
+    litellm_params:
+      model: os.environ/LLM_DEV_MODEL
+      api_key: os.environ/LLM_PROVIDER_API_KEY
+      api_base: os.environ/LLM_PROVIDER_API_BASE
+    model_info:
+      input_cost_per_token: os.environ/LLM_DEV_INPUT_COST_PER_TOKEN
+      output_cost_per_token: os.environ/LLM_DEV_OUTPUT_COST_PER_TOKEN
+      cache_read_input_token_cost: os.environ/LLM_CACHE_READ_COST_PER_TOKEN
+
+  - model_name: recon-scanner
+    litellm_params:
+      model: os.environ/LLM_DEV_MODEL
+      api_key: os.environ/LLM_PROVIDER_API_KEY
+      api_base: os.environ/LLM_PROVIDER_API_BASE
+    model_info:
+      input_cost_per_token: os.environ/LLM_DEV_INPUT_COST_PER_TOKEN
+      output_cost_per_token: os.environ/LLM_DEV_OUTPUT_COST_PER_TOKEN
+      cache_read_input_token_cost: os.environ/LLM_CACHE_READ_COST_PER_TOKEN
+
   # Modelo falso para testes: responde sem chamar nenhum provedor.
   - model_name: mock-model
     litellm_params:

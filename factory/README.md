@@ -266,8 +266,10 @@ O fluxo de eventos atravessa o `reverse_proxy` do Caddy sem configuração extra
 | Tela | O que mostra |
 |---|---|
 | **Execuções** (início) | à esquerda, as **pendências**: toda decisão que espera uma pessoa, de qualquer frente, com o tipo e há quanto tempo espera. À direita, as frentes: item, situação (em andamento, aguardando decisão, erro ou o estado final), etapa, gasto e quando começou. As duas listas se atualizam sozinhas a cada poucos segundos |
-| **Nova frente** | o item de roadmap, o resumo de decisões e o repositório, escolhido entre os cadastrados. Se o servidor recusar (limite de frentes, item inválido), o motivo aparece na tela |
-| **Execução** | o desenho do grafo, com cada nó não iniciado, em andamento, concluído, com falha ou aguardando decisão; o progresso do agente ao vivo (mensagens, ferramentas, tokens) e o gasto por papel; o formulário da decisão pendente, montado a partir das `acoes` da interrupção; o botão **Interromper etapa**, disponível só enquanto o agente executa uma etapa; e, com a frente encerrada, o relatório |
+| **Nova execução** | primeiro, o que iniciar: a frente ou um template de fluxo. Para a frente, o item de roadmap, o resumo de decisões e o repositório, escolhido entre os cadastrados. Para um template, um campo por parâmetro declarado, já com os valores padrão; num campo `cidr`, a tela mostra quantos endereços ele cobre e o que fica bloqueado mesmo dentro dele, como a própria máquina. Se o servidor recusar (limite de execuções, argumento inválido), o motivo aparece na tela |
+| **Execução** | o desenho do grafo, com cada nó não iniciado, em andamento, concluído, com falha ou aguardando decisão. Num Run de template, é o desenho da versão fixada no Run, e o nó dos ramos de um `forEach` mostra quantos concluíram ("3 de 4 concluídos"). Também mostra o progresso do agente ao vivo (mensagens, ferramentas, tokens) e o gasto por papel ou por agente; o formulário da decisão pendente, montado a partir das `acoes` da interrupção; o botão **Interromper etapa**, disponível só enquanto um agente executa; e, com a execução encerrada, o relatório |
+| **Templates** | os templates do catálogo, com a versão atual e quem gravou. No detalhe de um template: o desenho das tarefas, o YAML e o histórico de versões, cada uma com o autor; uma versão antiga abre com o desenho e o YAML dela. **Exportar YAML** baixa a versão aberta, e **Iniciar Run** leva ao formulário de início (só na versão atual). **Importar template** aceita o YAML colado ou um arquivo; os erros aparecem com o caminho do campo, e nada é gravado |
+| **Agentes** | os agentes do catálogo. O formulário de um agente tem o system prompt, o modelo, o orçamento por Run, as ferramentas permitidas e o esquema de saída padrão, sem YAML. Cada gravação com mudança vira uma versão nova, e o histórico mostra quem gravou cada uma. Um Run em andamento continua com as versões congeladas no início dele |
 
 Abrir uma execução no meio do caminho reconstrói a tela a partir dos eventos guardados. Se a conexão cair, o painel reabre o fluxo do último evento recebido. Cada decisão enviada pelo painel fica registrada com o nome de quem estava logado.
 
@@ -312,6 +314,151 @@ A situação da thread é `busy` (em andamento), `interrupted` (aguardando decis
 | `GET /api/me`, `/api/pending`, `/api/repos`, `/api/limits`, `/api/agents/{id}/graph`, `/api/threads/{id}/report` | quem sou eu, pendências, repositórios, limite, desenho do grafo e relatório |
 
 Um comando ou uma rota do protocolo fora do recorte responde `not_supported`. Requisições com o cookie do painel que alteram estado precisam do cabeçalho `X-Factory-Panel: 1`; com `Bearer` não.
+
+## Fluxos declarados
+
+Além da frente, que está escrita em código, o servidor executa fluxos de agentes descritos em documentos. O modelo lembra o Argo Workflows: um **template** declara o que o fluxo faz e os parâmetros que ele recebe, e cada **Run** é uma execução dele com argumentos. Os documentos ficam no catálogo do servidor, com versões. Um Run fixa a versão do template e congela as versões dos agentes que estavam valendo quando ele começou.
+
+Os documentos têm `apiVersion: orcstrator/v1alpha1` e chaves em inglês. São dois tipos:
+
+**`Agent`**, um agente reutilizável:
+
+```yaml
+apiVersion: orcstrator/v1alpha1
+kind: Agent
+metadata:
+  name: summarizer               # kebab-case, único entre os agentes
+  description: Summarizes text files.
+spec:
+  model: factory-dev             # nome de modelo do gateway, com preço conhecido
+  budgetUsd: 0.2                 # orçamento da chave virtual deste agente em cada Run
+  tools:                         # allow ou deny; o padrão é allow, menos webfetch
+    bash: deny
+    webfetch: deny
+  systemPrompt: |
+    You summarize text. Write only the output file you are asked for.
+```
+
+**`FlowTemplate`**, o fluxo, com as tarefas em DAG:
+
+```yaml
+apiVersion: orcstrator/v1alpha1
+kind: FlowTemplate
+metadata:
+  name: summarize-notes
+spec:
+  arguments:
+    parameters:                  # tipos: string, number, boolean, cidr
+      - {name: topic, type: string, required: true}
+  sandbox:
+    image: orcfactory-agent:0.1  # imagem do sandbox; sem `egress`, o sandbox só alcança o gateway
+  tasks:
+    - name: draft                # tarefa de agente: termina quando o arquivo existe e passa no esquema
+      agent:
+        ref: summarizer
+        prompt: "Write three bullet points about {{ workflow.parameters.topic }} to draft.json."
+        output:
+          file: draft.json
+          schema: {type: object, required: [bullets], properties: {bullets: {type: array, items: {type: string}}}}
+    - name: review               # portão humano: as ações viram um formulário no painel
+      dependencies: [draft]
+      gate:
+        context: {draft: "{{ tasks.draft.outputs }}"}
+        actions:
+          - {id: approve, effect: continue}
+          - id: adjust
+            effect: {rerun: draft}   # refaz a tarefa com os campos como orientação e volta ao portão
+            fields: [{name: guidance, type: text, required: true}]
+          - {id: reject, effect: reject}
+    - name: final
+      dependencies: [review]
+      agent:
+        ref: summarizer
+        prompt: "Turn {{ tasks.draft.outputs.bullets }} into a short paragraph in final.md."
+        output: {file: final.md}
+```
+
+A paleta de tarefas tem cinco tipos:
+
+| Tipo | O que faz |
+|---|---|
+| `agent` | envia o texto ao agente numa sessão do sandbox e espera o arquivo de saída válido; se ele não passar no esquema, a mesma sessão recebe o erro |
+| `gate` | pausa o Run com as ações declaradas; `effect` é `continue`, `reject` ou `{rerun: <tarefa anterior>}` |
+| `forEach` | roda um agente por item de uma lista (`items`, `as`, `parallelism`), em sessões paralelas do mesmo sandbox; a falha de um ramo não para os outros |
+| `repeatUntil` | repete um bloco de tarefas até `condition` ser verdadeira ou até `maxIterations` |
+| `aggregate` | entrega a um agente as saídas de uma tarefa anterior (todas as dos ramos de um `forEach`) para consolidar |
+
+As expressões `{{ ... }}` só aceitam caminhos:
+- `workflow.parameters.<nome>`;
+- `tasks.<tarefa>.outputs[.<caminho>]`, ou `tasks.<portão>.action` e `tasks.<portão>.fields.<campo>`;
+- a variável do `forEach`;
+- `loop.iteration`, dentro de um `repeatUntil`.
+
+Uma tarefa só pode citar tarefas que terminam antes dela, ou seja, das quais ela depende. Um parâmetro `cidr` em `spec.sandbox.egress` limita a rede do sandbox a esse CIDR. A seção `spec.layout.positions` guarda as posições do desenho e não muda a execução. O fluxo de exemplo completo, um reconhecimento de rede, está em `src/factory/flows/builtin/`.
+
+O servidor valida o documento inteiro antes de gravar e devolve todos os erros de uma vez, cada um com o caminho do campo. As rotas do catálogo exigem a mesma identidade das outras:
+
+| Rota | Uso |
+|---|---|
+| `GET /api/catalog/templates`, `GET /api/catalog/agents` | lista, com a versão atual e quem gravou |
+| `POST /api/catalog/templates`, `POST /api/catalog/agents` | grava um documento: YAML no corpo (`content-type: application/yaml`), ou JSON (o documento, `{"document": …}` ou `{"yaml": "…"}`). Conteúdo igual ao da versão atual não cria versão |
+| `GET /api/catalog/{templates,agents}/{nome}?version=N` | o documento numa versão (sem `version`, a atual), o YAML e o histórico |
+| `GET /api/catalog/{templates,agents}/{nome}/export?version=N` | o YAML para baixar |
+| `DELETE /api/catalog/{templates,agents}/{nome}` | remove; recusado enquanto um Run sem estado final usa o documento ou, para um agente, enquanto um template o referencia |
+| `GET /api/catalog/schema` | o JSON Schema dos dois documentos |
+
+```bash
+curl -s -X POST $API/api/catalog/agents -H "$AUTH" -H 'content-type: application/yaml' --data-binary @summarizer.yaml
+```
+
+### Reconhecimento de rede (o fluxo de exemplo)
+
+O `network-recon` inventaria hosts, portas e serviços dentro de um CIDR autorizado:
+1. o `recon-planner` descobre os hosts vivos e propõe os alvos;
+2. um portão pede a aprovação do plano;
+3. o `recon-scanner` varre os alvos em paralelo, e o planejador consolida os achados, repetindo até 2 voltas para o que ficou incompleto;
+4. o relatório sai em Markdown.
+
+O servidor cadastra o template e os dois agentes no catálogo na primeira subida, sem sobrescrever versões editadas depois.
+
+**Atenção:** o recon age sobre a sua rede de verdade. Informe só faixas que você tem autorização para varrer. Quem impõe o escopo é a rede do sandbox, não o prompt:
+- o sandbox fica numa rede interna sem saída própria e sem IP da máquina;
+- uma saída controlada (`nftables`) deixa passar só o gateway de LLM e o CIDR do Run;
+- mesmo dentro do CIDR ficam bloqueados a própria máquina (todos os IPs dela), o loopback e as redes do Docker;
+- o sandbox roda sem root e sem capacidades, então a varredura é por conexão (`nmap -sT`), e o agente não troca a rota nem as regras;
+- no fim, o relatório lista os destinos que a saída deixou passar e os que bloqueou.
+
+Para preparar:
+
+1. Construa as imagens dos sandboxes: a do agente, a da saída controlada e a do recon, com `nmap`. São construídas localmente e nada é baixado em tempo de Run:
+
+   ```bash
+   uv run --project factory factory images build
+   ```
+
+2. Os agentes usam os aliases `recon-planner` e `recon-scanner` do gateway, que apontam para o modelo e o preço do Dev (`docker/litellm.config.yaml`). Recrie o LiteLLM para ele ler os aliases novos:
+
+   ```bash
+   uv run --project factory factory gateway restart
+   ```
+
+   Antes disso, um Run do recon é recusado com "modelo sem preço no gateway", sem criar nada. Outra saída é trocar o modelo dos agentes no painel, na tela **Agentes**, por um alias que já exista, como `factory-dev`.
+
+3. Suba o servidor (`factory serve`) e, no painel, vá em **Nova execução**, escolha `network-recon` e informe o `scope`. O formulário mostra quantos endereços o CIDR cobre e o que fica bloqueado dentro dele.
+
+4. O Run para no portão **Approve the reconnaissance plan**, com os alvos propostos e o escopo efetivo. **Approve and scan** segue para a varredura; **Adjust the plan** refaz o plano com a sua orientação; **Reject** encerra sem varrer.
+
+5. Se um alvo não responder, os outros ramos seguem, e no fim vem uma decisão só: refazer os que falharam, seguir sem eles ou abortar.
+
+Pela API, o mesmo Run:
+
+```bash
+T=$(curl -s -X POST $API/threads -H "$AUTH" -H 'content-type: application/json' -d '{}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["thread_id"])')
+curl -s -X POST $API/threads/$T/commands -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"id":1,"method":"run.start","params":{"assistant_id":"network-recon","input":{"arguments":{"scope":"192.168.10.0/28"}}}}'
+```
+
+Para testar sem a rede de verdade, a variável `FACTORY_FLOW_LAB_NETWORKS` do `factory/.env` lista redes do Docker que a saída também alcança, separadas por vírgula. Por exemplo, uma rede com containers de laboratório. Elas saem das exclusões só para os Runs desse servidor. Com `FACTORY_MODEL_MODE=mock-model`, os agentes usam o modelo falso. Ele não grava saída nenhuma, então o Run para na primeira tarefa com uma decisão de falha, e isso basta para conferir o encanamento: sandbox, saída, chaves e eventos.
 
 ## O que a frente faz
 

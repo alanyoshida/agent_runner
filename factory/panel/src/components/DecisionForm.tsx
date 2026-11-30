@@ -101,7 +101,10 @@ export function DecisionForm({
 
   return (
     <section className="card decision" aria-labelledby="decisao">
-      <h3 id="decisao">Decisão pendente: {kindLabel(payload.tipo)}</h3>
+      <h3 id="decisao">
+        Decisão pendente: {kindLabel(payload.tipo)}
+        {payload.titulo && ` — ${payload.titulo}`}
+      </h3>
       {payload.resposta_recusada && (
         <p className="error" role="alert">
           A resposta anterior foi recusada: {payload.resposta_recusada}

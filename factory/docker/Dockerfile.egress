@@ -1,0 +1,12 @@
+# Saída controlada de um Run (change add-declarative-flows, D8): roteador com nftables entre a rede interna
+# do Run e o resto. A mesma imagem faz o papel de dono do netns do sandbox (só define a rota padrão e fica
+# parado). Nenhum processo do agente roda aqui.
+FROM alpine:3.22
+
+RUN apk add --no-cache nftables iproute2 \
+ && nft --version && ip -V
+
+COPY egress-load.sh /usr/local/bin/egress-load
+RUN chmod 0755 /usr/local/bin/egress-load
+
+CMD ["sleep", "infinity"]

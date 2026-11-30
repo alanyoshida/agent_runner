@@ -60,10 +60,32 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print(f"{cfg.SECRETS_FILE.name}: " + _secrets_message(existed, added))
         if not cfg.REPOS_FILE.exists():
             print(f"Falta {cfg.REPOS_FILE.name}: cadastre os repositórios que o servidor pode usar (veja o README).")
+        print(_seed_message())
         return 0
     from factory.server.startup import serve
 
     return serve(host=args.host)
+
+
+def _seed_message() -> str:
+    """Cadastra o fluxo de exemplo se o banco do servidor já estiver no ar; senão, avisa que a subida faz isso."""
+    try:
+        from factory.flows.catalog import Catalog, seed_builtin
+        from factory.server import db
+
+        settings = cfg.ServerSettings.load()
+        with db.connect(settings.database_url, connect_timeout=3) as conn:
+            db.apply_schema(conn)
+        pool = db.open_pool(settings.database_url, max_size=2)
+        try:
+            created = seed_builtin(Catalog(pool))
+        finally:
+            pool.close()
+    except Exception:
+        return "Fluxo de exemplo: será cadastrado no catálogo na primeira subida do servidor (`factory serve`)."
+    if created:
+        return "Fluxo de exemplo cadastrado no catálogo: " + ", ".join(created)
+    return "Fluxo de exemplo: já está no catálogo (nada foi sobrescrito)."
 
 
 def cmd_keycloak(args: argparse.Namespace) -> int:
@@ -135,6 +157,34 @@ def cmd_ui(args: argparse.Namespace) -> int:
     return 0
 
 
+# Imagens dos sandboxes, na ordem em que precisam ser construídas (a do recon parte da do agente).
+IMAGES = {
+    "agent": ("orcfactory-agent:0.1", "Dockerfile.agent"),
+    "egress": ("orcfactory-egress:0.1", "Dockerfile.egress"),
+    "recon": ("orcfactory-recon:0.1", "Dockerfile.recon"),
+}
+
+
+def image_build_command(name: str) -> list[str]:
+    tag, dockerfile = IMAGES[name]
+    return ["docker", "build", "-t", tag, "-f", str(cfg.DOCKER_DIR / dockerfile), str(cfg.DOCKER_DIR)]
+
+
+def cmd_images(args: argparse.Namespace) -> int:
+    """Constrói as imagens dos sandboxes: a do agente, a da saída controlada e a do fluxo de recon."""
+    names = args.only or list(IMAGES)
+    for name in names:
+        tag, dockerfile = IMAGES[name]
+        if not (cfg.DOCKER_DIR / dockerfile).exists():
+            print(f"{tag}: {dockerfile} não existe em {cfg.DOCKER_DIR}", file=sys.stderr)
+            return 2
+        print(f"construindo {tag} ({dockerfile})")
+        if subprocess.run(image_build_command(name)).returncode != 0:
+            print(f"a construção de {tag} falhou", file=sys.stderr)
+            return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="factory", description="Fábrica de software: entorno e servidor de execuções.")
     sub = p.add_subparsers(dest="command", required=True)
@@ -165,6 +215,11 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--langgraph", default="http://127.0.0.1:2024", help="endereço da API do langgraph dev")
     u.add_argument("--dev", action="store_true", help="aceita também a origem do servidor de desenvolvimento do Vite")
     u.set_defaults(func=cmd_ui)
+
+    im = sub.add_parser("images", help="constrói as imagens dos sandboxes (agente, saída controlada e recon)")
+    im.add_argument("action", choices=["build"])
+    im.add_argument("--only", action="append", choices=list(IMAGES), help="constrói só esta imagem (pode repetir)")
+    im.set_defaults(func=cmd_images)
 
     t = sub.add_parser("toy-repo", help="cria uma cópia git do repositório de exemplo para usar como alvo")
     t.add_argument("dest")

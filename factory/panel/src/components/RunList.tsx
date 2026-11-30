@@ -1,5 +1,5 @@
 import { api } from "../api";
-import { ago, money, situation } from "../format";
+import { ago, money, runPlace, runTitle, situation } from "../format";
 import { usePolling } from "../hooks";
 import type { Thread } from "../types";
 
@@ -10,9 +10,9 @@ export function RunRow({ thread }: { thread: Thread }) {
   return (
     <tr>
       <td>
-        <a href={`#/t/${thread.thread_id}`}>{thread.summary.titulo ?? "(sem título)"}</a>
+        <a href={`#/t/${thread.thread_id}`}>{runTitle(thread.summary)}</a>
         <div className="muted small">
-          {thread.summary.repositorio ?? "—"}
+          {runPlace(thread.summary)}
           {thread.summary.iniciada_por ? ` · ${thread.summary.iniciada_por}` : ""}
         </div>
       </td>
@@ -35,18 +35,18 @@ export function RunList() {
       <div className="section-head">
         <h2 id="execucoes">Execuções</h2>
         <a className="button" href="#/nova">
-          Nova frente
+          Nova execução
         </a>
       </div>
       {error && <p className="error">{error}</p>}
-      {data && started.length === 0 && <p className="empty">Nenhuma frente ainda. Comece uma em “Nova frente”.</p>}
+      {data && started.length === 0 && <p className="empty">Nenhuma execução ainda. Comece uma em “Nova execução”.</p>}
       {started.length > 0 && (
         <table className="runs">
           <thead>
             <tr>
-              <th>Item</th>
+              <th>Execução</th>
               <th>Situação</th>
-              <th>Etapa</th>
+              <th>Etapa ou tarefa</th>
               <th className="num">Gasto</th>
               <th>Começou</th>
             </tr>

@@ -31,6 +31,14 @@ const LABEL: Record<string, string> = {
   opcoes: "Opções",
   aceita_texto_livre: "Aceita texto livre",
   numero: "Número",
+  tarefa: "Tarefa",
+  resumo: "Resumo",
+  falhas: "Falhas",
+  item: "Item",
+  escopo_de_rede: "Escopo de rede",
+  cidr: "CIDR",
+  enderecos: "Endereços",
+  excluidos: "Bloqueados mesmo dentro do escopo",
 };
 
 function label(key: string): string {

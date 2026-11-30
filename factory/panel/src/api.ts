@@ -3,7 +3,21 @@
 // O cabeçalho X-Factory-Panel é o que o servidor exige de quem altera estado com o cookie da sessão:
 // um formulário de outro site não consegue enviá-lo.
 
-import type { AgentInfo, Envelope, GraphStructure, Me, PendingInterrupt, Thread, ThreadStatus } from "./types";
+import type {
+  AgentInfo,
+  CatalogDocument,
+  CatalogEntry,
+  CatalogVersion,
+  CidrSummary,
+  Collection,
+  Envelope,
+  GraphStructure,
+  Me,
+  PendingInterrupt,
+  SaveResult,
+  Thread,
+  ThreadStatus,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -63,16 +77,35 @@ export const api = {
   repos: () => request<{ repos: string[] }>("GET", "/api/repos").then((r) => r.repos),
   limits: () => request<{ active: number; limit: number }>("GET", "/api/limits"),
   agent: (id: string) => request<AgentInfo>("GET", `/agents/${id}`),
-  graph: (id: string) => request<GraphStructure>("GET", `/api/agents/${id}/graph`),
+  agents: () => request<AgentInfo[]>("POST", "/agents/search", {}),
+  graph: (id: string, version?: number) =>
+    request<GraphStructure>("GET", `/api/agents/${encodeURIComponent(id)}/graph${version ? `?version=${version}` : ""}`),
+  threadGraph: (threadId: string) => request<GraphStructure>("GET", `/api/threads/${threadId}/graph`),
   report: (threadId: string) => request<string>("GET", `/api/threads/${threadId}/report`),
   createThread: () => request<Thread>("POST", "/threads", {}),
   start: (threadId: string, input: { item: string; resumo_decisoes: string; repositorio: string }) =>
     command<{ run_id: string }>(threadId, "run.start", { assistant_id: "frente", input }),
+  startFlow: (threadId: string, template: string, args: Record<string, unknown>) =>
+    command<{ run_id: string }>(threadId, "run.start", { assistant_id: template, input: { arguments: args } }),
+  cidr: (value: string) => request<CidrSummary>("GET", `/api/catalog/cidr?value=${encodeURIComponent(value)}`),
   retry: (threadId: string) => command<{ run_id: string }>(threadId, "run.start", {}),
   respond: (threadId: string, interruptId: string, response: unknown) =>
     command<{ run_id: string }>(threadId, "input.respond", { interrupt_id: interruptId, response }),
   cancel: (runId: string) => request<{ run_id: string }>("POST", `/runs/${runId}/cancel`, {}),
   logout: () => request<{ ok: boolean; sso_logout_url?: string }>("POST", "/auth/logout", {}),
+};
+
+/** Catálogo de templates e agentes, com versões (spec flow-catalog). */
+export const catalog = {
+  list: (coll: Collection) => request<CatalogEntry[]>("GET", `/api/catalog/${coll}`),
+  get: (coll: Collection, name: string, version?: number) =>
+    request<CatalogDocument>("GET", `/api/catalog/${coll}/${encodeURIComponent(name)}${version ? `?version=${version}` : ""}`),
+  versions: (coll: Collection, name: string) => request<CatalogVersion[]>("GET", `/api/catalog/${coll}/${encodeURIComponent(name)}/versions`),
+  saveYaml: (coll: Collection, yaml: string) => request<SaveResult>("POST", `/api/catalog/${coll}`, { yaml }),
+  saveDocument: (coll: Collection, document: Record<string, unknown>) => request<SaveResult>("POST", `/api/catalog/${coll}`, { document }),
+  /** Endereço de download do YAML de uma versão (GET da própria origem, com o cookie da sessão). */
+  exportPath: (coll: Collection, name: string, version: number) =>
+    `/api/catalog/${coll}/${encodeURIComponent(name)}/export?version=${version}`,
 };
 
 /** Lê blocos SSE de um texto acumulado. Devolve os eventos completos e o resto ainda incompleto. */

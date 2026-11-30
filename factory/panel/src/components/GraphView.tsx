@@ -14,7 +14,7 @@ export const STATE_LABEL: Record<NodeState, string> = {
   waiting: "aguardando decisão",
 };
 
-type StageData = { label: string; state: NodeState; kind: string };
+type StageData = { label: string; state: NodeState; kind: string; note?: string };
 type StageFlowNode = Node<StageData, "stage">;
 
 const WIDTH = 176;
@@ -26,7 +26,10 @@ export function StageNode({ data }: Pick<NodeProps<StageFlowNode>, "data">) {
     <div className={`stage stage-${data.state} kind-${data.kind}`} data-state={data.state} title={STATE_LABEL[data.state]}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
       <span className="stage-dot" aria-hidden="true" />
-      <span className="stage-name">{data.label}</span>
+      <span className="stage-name">
+        {data.label}
+        {data.note && <span className="stage-note">{data.note}</span>}
+      </span>
       <span className="sr-only">: {STATE_LABEL[data.state]}</span>
       <Handle type="source" position={Position.Bottom} isConnectable={false} />
     </div>
@@ -78,12 +81,13 @@ export function toFlow(
   structure: GraphStructure,
   states: Record<string, NodeState>,
   { positions, faint }: Layout,
+  notes: Record<string, string> = {},
 ): { nodes: StageFlowNode[]; edges: Edge[] } {
   const nodes: StageFlowNode[] = structure.nodes.map((n) => ({
     id: n.id,
     type: "stage",
     position: positions[n.id] ?? { x: 0, y: 0 },
-    data: { label: nodeLabel(n.id), state: states[n.id] ?? "idle", kind: n.kind },
+    data: { label: nodeLabel(n.id), state: states[n.id] ?? "idle", kind: n.kind, note: notes[n.id] },
     draggable: false,
     connectable: false,
     selectable: false,
@@ -108,11 +112,21 @@ export function toFlow(
   return { nodes, edges };
 }
 
-export function GraphView({ structure, states }: { structure: GraphStructure; states: Record<string, NodeState> }) {
+export function GraphView({
+  structure,
+  states,
+  notes,
+  label = "Desenho do grafo da frente com o estado de cada nó",
+}: {
+  structure: GraphStructure;
+  states: Record<string, NodeState>;
+  notes?: Record<string, string>;
+  label?: string;
+}) {
   const computed = useMemo(() => layout(structure), [structure]);
-  const { nodes, edges } = useMemo(() => toFlow(structure, states, computed), [structure, states, computed]);
+  const { nodes, edges } = useMemo(() => toFlow(structure, states, computed, notes), [structure, states, computed, notes]);
   return (
-    <div className="graph" role="img" aria-label="Desenho do grafo da frente com o estado de cada nó">
+    <div className="graph" role="img" aria-label={label}>
       <ReactFlow
         nodes={nodes}
         edges={edges}

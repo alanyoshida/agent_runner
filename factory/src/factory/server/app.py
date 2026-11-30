@@ -26,7 +26,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from factory.config import ServerSettings
 from factory.server import auth as auth_module
 from factory.server.agents import PROTOCOL_VERSION, Agent
+from factory.flows.catalog import Catalog
 from factory.server.auth import Auth, IdentityMiddleware, identity_of
+from factory.server.catalog_api import catalog_routes
 from factory.server.executor import Broker, Executor
 from factory.server.repos import Repos
 from factory.server.store import CHANNELS, Conflict, LimitReached, NotFound, Store, StoreError
@@ -50,10 +52,11 @@ class ServerContext:
     settings: ServerSettings
     store: Store
     auth: Auth
-    agents: dict[str, Agent]
+    agents: Any  # AgentRegistry (ou um dict de agentes, nos testes)
     executor: Executor
     repos: Repos
     broker: Broker = field(default_factory=Broker)
+    catalog: Catalog | None = None
     on_shutdown: list[Callable[[], None]] = field(default_factory=list)
     maintenance_interval_s: float = 3600.0
     stream_keepalive_s: float = STREAM_KEEPALIVE_S
@@ -151,6 +154,7 @@ def create_app(ctx: ServerContext) -> FastAPI:
     _auth_routes(app, ctx)
     _protocol_routes(app, ctx)
     _extra_routes(app, ctx)
+    catalog_routes(app, ctx)
     _panel_routes(app, ctx)
     return app
 
@@ -211,7 +215,7 @@ def _protocol_routes(app: FastAPI, ctx: ServerContext) -> None:
         return ctx.agents[agent_id]
 
     def graph_state(thread: dict[str, Any]) -> Any:
-        agent = ctx.agents.get(thread["agent_id"])
+        agent = agent_for_thread(ctx, thread)
         if agent is None:
             return None
         return agent.graph.get_state({"configurable": {"thread_id": thread["thread_id"]}})
@@ -289,14 +293,51 @@ def _protocol_routes(app: FastAPI, ctx: ServerContext) -> None:
         else:
             agent = agent_of(params.get("assistant_id") or params.get("agent_id"))
             store.get_thread(thread_id)
-            graph_input, summary = agent.prepare_input(raw_input, ctx.repos)
-            run = store.start_run(thread_id, who, kind="start", payload={"input": graph_input},
-                                  max_active=ctx.settings.max_active_fronts, agent_id=agent.agent_id)
-            store.update_summary(thread_id, {**summary, "iniciada_por": who.username})
+            if getattr(ctx.agents, "is_flow", lambda _: False)(agent.agent_id):
+                run = _start_flow(thread_id, agent.agent_id, raw_input, who)
+            else:
+                graph_input, summary = agent.prepare_input(raw_input, ctx.repos)
+                run = store.start_run(thread_id, who, kind="start", payload={"input": graph_input},
+                                      max_active=ctx.settings.max_active_fronts, agent_id=agent.agent_id)
+                store.update_summary(thread_id, {**summary, "iniciada_por": who.username})
         executor.emit(thread_id, "lifecycle", {"event": "started", "run_id": run["run_id"], "by": who.username},
                       run_id=run["run_id"])
         executor.submit(run, agent.agent_id)
         return {"run_id": run["run_id"]}
+
+    def _start_flow(thread_id: str, name: str, raw_input: Any, who: Any) -> dict[str, Any]:
+        """Run de um template: confere os argumentos antes de qualquer efeito, abre a execução e congela as
+        versões (a do template e as dos agentes vigentes agora)."""
+        from factory.flows import model as flow_model
+
+        if not isinstance(raw_input, dict) or set(raw_input) - {"arguments", "version"}:
+            raise ApiError("invalid_argument", "a entrada de um template é `{\"arguments\": {...}}`, com `version` opcional")
+        version, arguments = raw_input.get("version"), raw_input.get("arguments") or {}
+        if version is not None and (not isinstance(version, int) or isinstance(version, bool) or version < 1):
+            raise ApiError("invalid_argument", "`version` precisa ser um número a partir de 1")
+        if not isinstance(arguments, dict):
+            raise ApiError("invalid_argument", "`arguments` precisa ser um objeto")
+        row = ctx.catalog.get("FlowTemplate", name, version)
+        try:
+            resolved_args = flow_model.resolve_arguments(flow_model.parse(row["document"], kind="FlowTemplate"), arguments)
+        except flow_model.FlowValidationError as exc:
+            raise ApiError("invalid_argument", "argumentos recusados: " + "; ".join(e["message"] for e in exc.errors),
+                           details={"errors": exc.errors}) from None
+        run = store.start_run(thread_id, who, kind="start", payload={"input": {"parameters": resolved_args}},
+                              max_active=ctx.settings.max_active_fronts, agent_id=name)
+        try:
+            binding = ctx.catalog.bind_run(thread_id, name, row["version"], resolved_args)
+        except Exception as exc:
+            store.finish_run(run["run_id"], status="error", error=f"não consegui ligar o Run ao template: {exc}")
+            raise
+        summary = {"titulo": name, "template": name, "versao": binding.template_version,
+                   "agentes": binding.agent_versions, "iniciada_por": who.username}
+        scope_param = next((p for p in flow_model.parse(row["document"], kind="FlowTemplate").spec.arguments.parameters
+                            if p.type == "cidr"), None)
+        if scope_param is not None and scope_param.name in resolved_args:
+            summary["escopo"] = resolved_args[scope_param.name]
+        store.update_summary(thread_id, summary)
+        return run
 
     def _input_respond(thread_id: str, params: dict[str, Any], who: Any) -> dict[str, Any]:
         if "responses" in params:
@@ -418,6 +459,17 @@ async def _event_stream(ctx: ServerContext, thread_id: str, channels: set[str], 
 
 
 # --- rotas próprias -----------------------------------------------------------------------------
+def agent_for_thread(ctx: ServerContext, thread: dict[str, Any]) -> Agent | None:
+    """O grafo de uma thread: a frente, ou o template na versão e com os agentes congelados no início do Run."""
+    agent_id = thread.get("agent_id")
+    if not agent_id:
+        return None
+    for_thread = getattr(ctx.agents, "for_thread", None)
+    if for_thread is not None:
+        return for_thread(thread["thread_id"], agent_id)
+    return ctx.agents.get(agent_id)
+
+
 def _extra_routes(app: FastAPI, ctx: ServerContext) -> None:
     store = ctx.store
 
@@ -440,15 +492,29 @@ def _extra_routes(app: FastAPI, ctx: ServerContext) -> None:
         return {"active": store.count_active_fronts(), "limit": ctx.settings.max_active_fronts}
 
     @app.get("/api/agents/{agent_id}/graph")
-    def graph(agent_id: str) -> dict[str, Any]:
+    def graph(agent_id: str, request: Request) -> dict[str, Any]:
         if agent_id not in ctx.agents:
             raise ApiError("not_found", f"grafo desconhecido: {agent_id}")
+        raw = request.query_params.get("version")
+        if raw and getattr(ctx.agents, "is_flow", lambda _: False)(agent_id):
+            if not raw.isdigit():
+                raise ApiError("invalid_argument", "`version` precisa ser um número a partir de 1")
+            return ctx.agents.version(agent_id, int(raw)).structure()
         return ctx.agents[agent_id].structure()
+
+    @app.get("/api/threads/{thread_id}/graph")
+    def thread_graph(thread_id: str) -> dict[str, Any]:
+        """O desenho do grafo que esta thread executa (num template, a versão fixada no Run)."""
+        thread = store.get_thread(thread_id)
+        agent = agent_for_thread(ctx, thread)
+        if agent is None:
+            raise ApiError("not_found", "esta thread ainda não foi iniciada")
+        return agent.structure()
 
     @app.get("/api/threads/{thread_id}/report")
     def report(thread_id: str) -> PlainTextResponse:
         thread = store.get_thread(thread_id)
-        agent = ctx.agents.get(thread["agent_id"])
+        agent = agent_for_thread(ctx, thread)
         path = None
         if agent is not None and thread["final_state"]:
             state = agent.graph.get_state({"configurable": {"thread_id": thread_id}})

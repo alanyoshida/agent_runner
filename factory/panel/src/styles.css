@@ -173,3 +173,17 @@ label.free { margin: 0.5rem 0 0; font-weight: 400; }
 .ctx-list { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.5rem; }
 details summary { cursor: pointer; font-weight: 550; }
 details pre, pre.report { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0.75rem; max-height: 50vh; overflow: auto; }
+
+/* --- fluxos declarados (change add-declarative-flows) --- */
+.stage-note { display: block; font-size: 0.72rem; color: var(--muted); font-weight: normal; }
+.start-wrap { display: grid; gap: 1rem; max-width: 46rem; }
+.start-target select { display: block; margin-top: 0.35rem; }
+.catalog { display: grid; gap: 1rem; }
+.catalog-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 960px) { .catalog-grid { grid-template-columns: 1fr; } }
+.yaml { max-height: 32rem; overflow: auto; font-size: 0.8rem; background: var(--soft-idle); padding: 0.75rem; border-radius: var(--radius); }
+.doc-errors { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+.doc-errors code { font-size: 0.8rem; }
+.tools-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.4rem 1rem; }
+.versions { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; }
+.versions li { display: flex; gap: 0.6rem; align-items: baseline; }

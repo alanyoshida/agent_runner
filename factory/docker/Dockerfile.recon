@@ -1,0 +1,15 @@
+# Sandbox do fluxo de reconhecimento de rede (change add-declarative-flows, spec network-recon-flow).
+# Parte da imagem do agente (OpenCode, Python) e acrescenta só ferramentas de descoberta: nmap e as de
+# resolução de nomes. Nenhuma ferramenta de exploração ou de força bruta entra aqui.
+#
+# O sandbox roda sem root e sem capacidades, atrás da saída controlada: a varredura é por conexão
+# (`nmap -sT`), que funciona sem NET_RAW (sonda 1.3, NOTES.md).
+FROM orcfactory-agent:0.1
+
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nmap dnsutils \
+ && rm -rf /var/lib/apt/lists/* \
+ && nmap --version | head -n 1 && dig -v
+
+WORKDIR /workspace

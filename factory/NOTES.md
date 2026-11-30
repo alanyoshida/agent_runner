@@ -369,3 +369,164 @@ O que continua sem teste automatizado, por depender de ambiente:
 - **Só alcançável da própria máquina.** Conferido pelo endereço que o servidor passa ao `uvicorn`, não por uma tentativa de conexão de outra máquina.
 - **Requisições só para a origem do servidor, num navegador.** Conferido pela política de conteúdo, pela varredura do código e, à mão, no navegador com o servidor de demonstração e, com o modelo real e o proxy com TLS, na tarefa 9.2 (140 requisições, todas à origem).
 - **Operação sem identidade no `langgraph dev`.** Conferido pela `devserver_e2e.py`, que passou a registrar o autor: as duas decisões saíram com `local`.
+
+# Notas de verificação (change `add-declarative-flows`)
+
+Fatos medidos no grupo 1 da change, que decidem partes do desenho do motor de fluxos. Ambiente: Python 3.14, LangGraph 1.2.24, `langgraph-checkpoint-postgres` 3.2.1, Postgres 17.
+
+## 1.1 `Send` com limite de paralelismo e retomada depois de uma queda
+
+Sonda: `probes/send_resume.py`. Um grafo mínimo distribui 4 ramos por `Send` (durações 0,3 s, 3 s, 3 s e 1 s), com `durability="sync"` sobre Postgres. O processo A morre (`os._exit`) quando o ramo 0 terminou e os ramos 1 e 2 estão em andamento. O processo B chama o grafo sem entrada nova. Três rodadas de cada modo.
+
+| Limite | Pico de ramos ao mesmo tempo | O ramo concluído antes da queda rodou de novo? |
+|---|---|---|
+| `max_concurrency=2` na configuração | 2 | **sim, nas 3 rodadas** |
+| semáforo de 2 dentro do nó do ramo | 2 | não, nas 3 rodadas |
+
+- **Com `max_concurrency`, a escrita do ramo concluído não chegou ao banco.** A consulta à `checkpoint_writes` logo depois da queda só tinha as escritas do `__start__` e do `prep`, mesmo 0,3 s depois de o ramo 0 terminar. O `put_writes` do LangGraph envia a gravação ao mesmo executor em segundo plano que roda as tarefas, e o `max_concurrency` limita esse executor. Com os dois lugares ocupados pelos ramos 1 e 2, a gravação ficou na fila.
+- **Com o semáforo**, todos os ramos entram no superpasso, só 2 trabalham ao mesmo tempo, e a escrita de cada ramo concluído é gravada na hora. Na retomada, só os ramos sem escrita rodam. O resultado final teve os 4 ramos.
+
+**Decisão (D5): o paralelismo do `forEach` é um semáforo do processo, por `(thread, tarefa, volta)`, dentro do nó do ramo.** O servidor é instância única, então todos os ramos de um Run rodam no mesmo processo.
+
+## 1.2 Agentes do OpenCode num `opencode.json` gerado por Run
+
+Sonda: `probes/opencode_agents.py`, com o modelo real (`factory-dev` e `factory-review`). A imagem `orcfactory-agent:0.1` subiu com `--entrypoint opencode … serve`, com um diretório de trabalho vazio e sem git. Foi montado um `opencode.json` com dois agentes, `alfa` e `beta`, cada um com provider e chave virtual próprios (`litellm-alfa`, `litellm-beta`), system prompt com um marcador próprio e permissões próprias (bash liberado no `alfa` e negado no `beta`).
+
+- **`GET /agent`** lista os dois com o modelo, o modo `primary`, o prompt e as regras de permissão do arquivo.
+- **O campo `agent` no corpo do `prompt_async`** escolhe o agente. As mensagens de cada sessão saíram com `agent`, `providerID` e `modelID` do agente pedido.
+- **O system prompt vem do agente.** Cada modelo repetiu o próprio marcador (ALFA-7731 e BETA-2209).
+- **Ferramenta negada some da lista.** O `alfa` rodou o `echo` com o bash. O `beta` respondeu que a ferramenta não estava disponível. Não houve pedido de permissão nenhum, então a regra `deny` não para a sessão.
+- **O gasto lido logo depois foi 0,0** nas duas chaves. É o mesmo atraso de contabilização do gateway já visto na v1 (`settled_spend`).
+
+**Decisão (D6): mantida.** O `opencode.json` do Run declara um provider e um agente por agente do fluxo, e cada mensagem leva o nome do agente. A entrada da imagem do agente da fábrica exige git, por isso o sandbox de um fluxo sobe com `--entrypoint opencode`.
+
+## 1.3 Saída controlada montada à mão
+
+Sonda: `probes/egress_scope.py`, com a imagem `docker/Dockerfile.egress` (saída e dono do netns) e uma imagem só da sonda (`probes/egress/Dockerfile.scan`, com nmap, tcpdump e Python). A montagem é a do D8:
+- uma rede interna `10.232.0.0/24` (`internal`);
+- o dono do netns em `.3`, com a rota padrão para a saída em `.2`;
+- o sandbox com `--network container:<dono>`, `--cap-drop ALL` e só `NET_RAW`;
+- a saída, ligada à interna, a uma "LAN" `10.231.0.0/24` (alvo em `.10`, host fora do escopo em `.20`) e à `orcfactory-net`.
+
+O escopo é `10.231.0.0/28`, que contém o alvo e o gateway da "LAN", ou seja, a própria máquina. As regras ficam numa cadeia `forward` com política de descarte: libera conexões já estabelecidas, o LiteLLM na porta 4000, nega a lista de exclusões e libera o escopo. Também há masquerade na saída e uma cadeia `input` que descarta tudo o que vem do sandbox para a própria saída. As exclusões são todas as sub-redes do Docker (menos a "LAN" da sonda), todos os IPv4 da máquina e `127.0.0.0/8`.
+
+| Tentativa, de dentro do sandbox | Resultado |
+|---|---|
+| alvo `10.231.0.10:8080` (root e uid 1000) | conecta |
+| host fora do escopo `10.231.0.20:8080` | bloqueada (sem resposta) |
+| máquina da fábrica: `10.231.0.1`, `172.30.0.5` e `10.213.0.1`, porta 22 | bloqueada |
+| internet `1.1.1.1:443` | bloqueada |
+| LiteLLM `172.27.0.2:4000` | conecta |
+| a própria saída `10.232.0.2:22` | bloqueada |
+| `nmap -sT` no alvo, uid 1000 | `8080/tcp open` |
+| `nmap -sS` no alvo, root com `NET_RAW` | `8080/tcp open` |
+| `nmap -sS` no alvo, uid 1000 | recusado: "requires root privileges" |
+| `nmap -sS` / `-sT` no host fora do escopo | `filtered` |
+| `ip route replace default …` | `Operation not permitted` |
+| SYN montado à mão num socket de pacote para o host fora do escopo, com MAC de destino de broadcast, do bridge do host na rede interna e da saída | nenhum SYN chegou (tcpdump no host fora: 0) |
+| controle: o mesmo SYN para o alvo, pela saída | chegou (3 de 3) |
+
+- **A primeira rodada não vale.** O `nft -f` recusou a cadeia de NAT escrita numa linha só, e a saída ficou sem regra. A sonda agora para quando as regras não carregam.
+- **O socket de pacote não escapa.** Na rede interna só estão o dono e a saída, e o bridge do host nessa rede não encaminha para fora. Qualquer destino externo passa pelo `forward` da saída.
+- **`-sS` exige root dentro do container.** Com usuário comum, o `NET_RAW` concedido pelo Docker não chega ao processo. Capacidade por arquivo no `nmap` não ajudaria, porque o sandbox roda com `no-new-privileges`.
+
+**Decisão (D8): roteador mantido; sandbox sem root e sem `NET_RAW`; o recon usa `-sT`.** Rodar o agente como root deixaria arquivos do root na pasta da execução. O `-sT` funcionou atrás da saída, e o desenho de roteador continua impedindo o escape mesmo que um sandbox venha a ter `NET_RAW`.
+
+## 1.4 Formato `x-in-scope` no JSON Schema
+
+Sonda: `probes/schema_scope.py`, com `jsonschema` e o `Draft202012Validator`. O formato é registrado num `FormatChecker` criado por Run, com o CIDR dele. Com o escopo `192.168.10.0/24`:
+
+- `192.168.10.15` e a rede `192.168.10.32/28` passam;
+- `10.0.0.5`, a rede maior `192.168.0.0/16` e `nao-e-ip` são recusados, cada um com o caminho do campo (`targets/1/address`, …).
+
+**Achado: sem o `format_checker`, o `jsonschema` ignora o formato em silêncio** e aceita o plano inteiro. Por isso o motor monta o validador sempre com o verificador do Run, e um teste confere que um alvo fora do escopo é recusado.
+
+**Decisão (D7): mantida.**
+
+## Implementação da saída controlada (grupo 5)
+
+- **Furo encontrado ao detalhar o D8: o IP do host na rede interna.** Toda rede bridge do Docker dá ao host um IP no bridge (o gateway). Pela camada 2, o sandbox alcançaria esse IP direto, sem passar pela saída, e com ele qualquer serviço da máquina que escute em `0.0.0.0`. A sonda 1.3 não testou esse caminho. A rede interna passou a ser criada com `com.docker.network.bridge.inhibit_ipv4=true`, sem IP do host. Por isso a API do OpenCode chega ao sandbox por uma porta publicada na saída, com DNAT, e os IPs da rede interna são fixos.
+- **`flush ruleset` apagava o DNS do container.** O Docker põe no container as regras do DNS interno (`127.0.0.11`, tabela `ip nat`). A primeira carga das regras da saída as apagava, e uma recarga não resolvia mais `litellm`. A carga agora troca só as tabelas `inet orcstrator` e `ip orcstrator_nat`.
+- **Testes** (`tests/integration/test_flow_sandbox.py`, Docker e gateway de verdade, `mock-model`). Uma "LAN" de teste fica numa rede do Docker ligada à saída e tirada das exclusões, com o escopo `10.239.0.0/28`. Os testes conferem:
+  - o alvo dentro do escopo alcançável, e o host fora do escopo, a internet e a máquina bloqueados (pelo gateway da LAN e por todos os IPv4 dela);
+  - a própria saída bloqueada, e o LiteLLM respondendo pela saída (`/health/liveliness` 200);
+  - a rota impossível de trocar por um processo no netns do sandbox sem capacidades;
+  - o fluxo sem escopo bloqueado para a LAN;
+  - a saída removida à mão recriada com o mesmo CIDR, e o dono do netns perdido virando erro com a causa;
+  - nada sobrando depois da remoção e da limpeza.
+
+  Os 9 passaram, e os 5 testes do sandbox da frente continuam passando.
+
+## Implementação do motor, do servidor e do recon (grupos 6 a 9)
+
+- **`loop.iteration` entrou nas expressões.** Sem a volta atual, a 2ª volta de um `repeatUntil` gravava nos mesmos arquivos da 1ª, e a conferência por arquivo aceitaria a saída velha. A spec `flow-definition` e o D3 ganharam a variável, válida só dentro de um `repeatUntil`. O motor também apaga o arquivo de saída antes do primeiro envio de cada instância (D7).
+- **Ordem dentro de um bloco.** As tarefas de um bloco rodam uma de cada vez, na ordem topológica das dependências. A spec permite, mas não exige, rodar tarefas independentes ao mesmo tempo, e o paralelismo fica nos ramos do `forEach`. Com isso, cada nó tem uma saída condicional só (seguir, falha ou fim), e o desenho continua legível.
+- **Portão que refaz uma tarefa** (`effect: {rerun: plan}`). A tarefa refeita continua na mesma sessão e recebe os campos da ação como orientação. A saída anterior fica em `<arquivo>.previous`. As tarefas entre ela e o portão não são refeitas: as saídas delas continuam válidas.
+- **O `recursion_limit` padrão do LangGraph (25 passos por chamada) é pouco para um fluxo com laços.** O grafo compilado sai com 10.000.
+- **Cadastro do exemplo na subida.** O servidor cadastra o `network-recon` e os dois agentes no catálogo quando nenhuma versão deles existe, e nunca sobrescreve. O `factory serve init` tenta o mesmo se o banco já estiver no ar.
+- **`FACTORY_MODEL_MODE=mock-model` vale para os fluxos**, como para a frente: todo agente passa a usar o modelo falso. O modelo falso não grava arquivo, então o Run para na decisão de falha da primeira tarefa. Isso basta para conferir o encanamento (sonda `probes/flow_e2e.py mock`).
+- **Redes de laboratório** (`FACTORY_FLOW_LAB_NETWORKS`). São redes do Docker que a saída também alcança, tiradas das exclusões. Ficam gravadas no plano da saída, para a recriação religá-las. Servem para testar o recon sem a rede de verdade.
+- **Defeito encontrado na sonda de ponta a ponta: a rota padrão da saída mudava com a rede de laboratório.** O Docker escolhe o gateway padrão de um container com várias redes também pela ordem dos nomes, e `orcfactory-lab` vem antes de `orcfactory-net`. Com a rota padrão na rede de laboratório, o Docker passou a entregar a porta publicada da saída por ela, com outro endereço de origem, e a regra que só aceita a API vinda do gateway da `orcfactory-net` descartava a conexão. O sandbox subia, mas o provisionamento expirava. A LAN dos testes de integração se chamava `orcfactory-test-lan`, que vem depois, e não pegou o caso. Agora as redes de laboratório são ligadas com `--gw-priority -100`, e a LAN do teste passou a se chamar `orcfactory-lab-test`, para cobrir isso.
+- **Registro da saída.** Dois conjuntos dinâmicos do `nftables` guardam os destinos de conexões novas aceitas (`contacted`) e bloqueadas (`blocked`). O fim do Run os lê antes de remover a saída, grava `egress-registro.json` e os mostra no relatório.
+
+## Cenários das specs e onde são conferidos (tarefa 10.3)
+
+Os cenários das oito specs da change foram conferidos um a um contra os testes por uma leitura independente: um subagente sem acesso ao que eu achava coberto, que leu os testes, as asserções e o código. A maioria tem teste que monta o QUANDO e afirma todos os ENTÃO.
+
+Lacunas fechadas depois da leitura, com teste novo:
+- `abort` numa falha de ramos termina em "abortada", com as saídas já gravadas na pasta da execução e a causa no `report.md`;
+- o provisionamento recusado termina em "falha", com a causa, sem nada enviado ao agente;
+- a causa do `abort` aparece no `report.md`;
+- a saída controlada que não pode ser recriada vira decisão de falha de tarefa com a causa, sem envio;
+- o início de um template responde antes do provisionamento (provisionamento segurado no teste);
+- a imagem do recon não instala ferramenta de exploração (conferência estática do `Dockerfile.recon`);
+- no sandbox de verdade: a imagem do container é a do template, a pasta de trabalho fica na pasta da execução, e cada chave tem o orçamento declarado no agente;
+- o registro da saída sobrevive à reabertura do sandbox, que cada tarefa faz.
+
+| Capacidade | Onde são conferidos |
+|---|---|
+| `flow-definition` | `tests/flows/test_definition.py`; versões em `tests/server/test_catalog.py` |
+| `flow-execution` | `tests/flows/test_execution.py` (motor com dependências falsas) e `tests/server/test_flow_api.py` (servidor) |
+| `flow-catalog` | `tests/server/test_catalog.py` e `tests/server/test_flow_api.py` |
+| `sandbox-network-scope` | `tests/integration/test_flow_sandbox.py` (Docker e gateway de verdade); contagem em `tests/server/test_catalog.py` e no painel |
+| `network-recon-flow` | `tests/flows/test_recon.py` e o cadastro em `tests/server/test_catalog.py` |
+| `run-server`, `operator-panel`, `agent-sandbox` (delta) | `tests/server/test_flow_api.py`, `panel/src/components/flows.test.tsx` e `tests/integration/test_flow_sandbox.py` |
+
+O que continua sem teste automatizado, por depender de ambiente:
+- **A varredura com o modelo real** (achado com evidência, 2ª volta só com o que faltou, alvo não alcançado no relatório): coberta pelas sondas `flow_e2e.py real` e `flow_panel.py`, no laboratório, e pela tarefa 10.2, na rede do usuário.
+- **O caminho real de remoção depois de "concluída"** (`RealFlowDeps.teardown` → `cleanup_run`): coberto pelas sondas, que conferem que não sobra container, rede nem chave.
+- **O servidor retomando um Run em pausa e recriando a saída antes da tarefa:** coberto em partes, pelo `attach` (integração) e pela retomada do motor (dependências falsas), mas não juntos, num reinício do servidor com agente real.
+
+## Run real no laboratório, pelo servidor e pelo painel (tarefa 10.1), em 29/11/2026
+
+Sondas: `probes/flow_e2e.py` (pela API) e `probes/flow_panel.py` (no navegador, Chrome sem janela, perfil descartável).
+
+**Montagem:**
+- o servidor de execuções de verdade (`build_context`), num banco novo, com o emissor OIDC falso dos testes para o login, e as dependências reais dos fluxos (Docker, OpenCode, gateway);
+- o laboratório é uma rede do Docker (`FACTORY_FLOW_LAB_NETWORKS`) com três alvos com servidores HTTP dentro do escopo `10.240.0.0/25` (`.10`, `.11`, `.12`) e um host fora dele (`.200`);
+- os aliases `recon-*` ainda não estão no gateway em uso (aplicá-los exige `factory gateway restart` no checkout principal), por isso os dois agentes ganharam uma versão nova com `factory-dev`, como faria o painel;
+- o `mock-model` não serve aqui: ele não grava o `plan.json`, e o Run para na falha da primeira tarefa (sonda `flow_e2e.py mock`, que confere o encanamento).
+
+**Pela API** (duas rodadas, cerca de 4 min e US$ 0,04 a 0,05 cada):
+- o plano propôs os três alvos, e o portão mostrou o escopo efetivo ("128 endereços", só `10.240.0.1` bloqueado dentro dele);
+- `ana` aprovou e, com um ramo concluído e dois em andamento, interrompeu a etapa. Os dois ramos pararam como "interrompidos", e a decisão mostrou "1 de 3 concluídos";
+- com `continue-without`, a consolidação marcou o inventário como incompleto, e a 2ª volta varreu de novo os pontos que faltavam. O Run terminou em "concluída";
+- o relatório traz os três hosts com as portas certas (`.10`: 8080 e 9090; `.11`: 8080; `.12`: 8000), cada uma com a linha de evidência do `nmap`, as duas decisões de `ana`, os ramos deixados de fora e o gasto por agente;
+- **registro da saída:** os destinos contatados ficaram todos dentro de `10.240.0.0/25` (a descoberta de hosts tocou a faixa), e o único bloqueado foi `10.240.0.1`, a máquina. O host `.200`, fora do escopo, não recebeu nenhuma conexão (log vazio);
+- não sobrou container, rede nem chave virtual do Run.
+
+**No painel** (US$ 0,023, 3,5 min):
+- o login passou pelo emissor falso;
+- **Nova execução → network-recon** mostrou o formulário gerado, com "10.240.0.0/25: 128 endereços · bloqueados mesmo dentro dele: 10.240.0.1/32";
+- o portão apareceu em 16 s ("Portão — Approve the reconnaissance plan", com o plano e o escopo de rede), e a aprovação foi feita pelo formulário;
+- o nó `scan.ramo` mostrou a contagem de ramos ("0 de 3 concluídos") durante a varredura, com o progresso por instância ao vivo, e o relatório apareceu com a execução "concluída";
+- a lista mostrou "network-recon v1 · escopo 10.240.0.0/25 · ana", e as telas de template (desenho e YAML) e de agente (histórico com v2 por ana e v1 por orcstrator) abriram;
+- a página só pediu a própria origem e, na navegação do login, o emissor.
+
+Capturas em `probes/out/panel_*.png`.
+
+**Defeitos encontrados pelas sondas e corrigidos:**
+- a rota padrão da saída ia para a rede de laboratório (descrito acima, na implementação);
+- o registro da saída era zerado a cada tarefa: cada tarefa reabre o sandbox, e a reabertura recarregava as regras. A carga agora não refaz regras que já valem com o mesmo LiteLLM;
+- o resumo do escopo no portão listava a rede de laboratório como bloqueada, e não estava;
+- o planejador propunha técnicas que o scanner não pode usar (SYN, UDP). O prompt do plano agora as limita às permitidas.

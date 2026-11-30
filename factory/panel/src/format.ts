@@ -5,7 +5,26 @@ export const KIND_LABEL: Record<string, string> = {
   aprovacao_specs: "Aprovação das specs",
   revisao_esgotada: "Revisão esgotada",
   falha_etapa: "Falha de etapa",
+  portao: "Portão",
+  falha_tarefa: "Falha de tarefa",
+  falha_ramos: "Falha de ramos",
 };
+
+/** Título de uma execução: o item da frente ou o template com a versão fixada no Run. */
+export function runTitle(summary: { titulo?: string; template?: string; versao?: number }): string {
+  if (summary.template) return `${summary.template} v${summary.versao ?? "?"}`;
+  return summary.titulo ?? "(sem título)";
+}
+
+/** Subtítulo de uma execução: o repositório da frente ou o escopo de rede do Run. */
+export function runPlace(summary: { repositorio?: string; escopo?: string; template?: string }): string {
+  if (summary.template) return summary.escopo ? `escopo ${summary.escopo}` : "sem escopo de rede";
+  return summary.repositorio ?? "—";
+}
+
+export function addresses(n: number): string {
+  return `${n.toLocaleString("pt-BR")} ${n === 1 ? "endereço" : "endereços"}`;
+}
 
 export function kindLabel(kind: string): string {
   return KIND_LABEL[kind] ?? kind.replace(/_/g, " ");
@@ -44,4 +63,26 @@ export function nodeLabel(id: string): string {
   if (id === "__start__") return "início";
   if (id === "__end__") return "fim";
   return id.replace(/_/g, " ");
+}
+
+/**
+ * Contagem dos ramos de cada forEach de um Run, para o nó `<tarefa>.ramo` do desenho ("3 de 4 concluídos").
+ * Vem do estado da thread: `foreach` guarda os itens de cada instância e `branches` a situação de cada ramo.
+ * Numa tarefa dentro de um repeatUntil, vale a instância da volta mais recente.
+ */
+export function branchNotes(values: Record<string, unknown> | undefined): Record<string, string> {
+  const foreach = (values?.foreach ?? {}) as Record<string, { items?: unknown[] }>;
+  const branches = (values?.branches ?? {}) as Record<string, Record<string, { status?: string }>>;
+  const latest: Record<string, string> = {};
+  for (const inst of Object.keys(foreach)) {
+    const task = inst.split("@")[0];
+    if (!latest[task] || inst.localeCompare(latest[task], undefined, { numeric: true }) > 0) latest[task] = inst;
+  }
+  const out: Record<string, string> = {};
+  for (const [task, inst] of Object.entries(latest)) {
+    const total = foreach[inst]?.items?.length ?? 0;
+    const done = Object.values(branches[inst] ?? {}).filter((b) => b.status === "concluido").length;
+    out[`${task}.ramo`] = `${done} de ${total} concluídos`;
+  }
+  return out;
 }

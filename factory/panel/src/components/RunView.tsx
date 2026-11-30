@@ -1,7 +1,7 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { api, streamEvents } from "../api";
-import { money, situation } from "../format";
+import { branchNotes, money, runPlace, runTitle, situation } from "../format";
 import { usePolling } from "../hooks";
 import { canStop, initialRunState, reduce } from "../reducer";
 import type { AgentInfo, GraphStructure, InterruptPayload } from "../types";
@@ -49,13 +49,16 @@ export function RunView({ threadId }: { threadId: string }) {
   }, [state.status, Object.keys(state.pending).join(",")]);
 
   const agentId = thread?.agent_id ?? null;
+  const isFlow = !!thread?.summary.template;
   const [structure, setStructure] = useState<GraphStructure | null>(null);
   const [agent, setAgent] = useState<AgentInfo | null>(null);
   useEffect(() => {
     if (!agentId) return;
-    api.graph(agentId).then(setStructure, () => undefined);
+    // Um Run de template mostra o desenho da versão fixada nele, não o da versão atual.
+    (isFlow ? api.threadGraph(threadId) : api.graph(agentId)).then(setStructure, () => undefined);
     api.agent(agentId).then(setAgent, () => undefined);
-  }, [agentId]);
+  }, [agentId, isFlow, threadId]);
+  const notes = useMemo(() => branchNotes(thread?.values), [thread?.values]);
 
   const [report, setReport] = useState<string | null>(null);
   const finalState = thread?.final_state ?? null;
@@ -110,9 +113,9 @@ export function RunView({ threadId }: { threadId: string }) {
           <a href="#/" className="back">
             ← Execuções
           </a>
-          <h2>{summary.titulo ?? "(sem título)"}</h2>
+          <h2>{runTitle(summary)}</h2>
           <p className="muted">
-            {summary.repositorio ?? "—"} · {summary.run_id ?? thread.thread_id}
+            {runPlace(summary)} · {summary.run_id ?? thread.thread_id}
             {summary.change ? ` · change ${summary.change}` : ""}
           </p>
         </div>
@@ -124,7 +127,7 @@ export function RunView({ threadId }: { threadId: string }) {
       </header>
 
       <div className="run-bar">
-        <div className="spend" aria-label="Gasto da frente">
+        <div className="spend" aria-label={isFlow ? "Gasto do Run" : "Gasto da frente"}>
           <strong>{money(summary.gasto_total_usd)}</strong>
           {spend.map(([role, value]) => (
             <span key={role} className="muted">
@@ -157,7 +160,12 @@ export function RunView({ threadId }: { threadId: string }) {
       )}
 
       <div className="run-grid">
-        <div className="run-graph">{structure ? <GraphView structure={structure} states={state.nodes} /> : <p className="empty">Carregando o desenho…</p>}</div>
+        <div className="run-graph">{structure ? (
+            <GraphView structure={structure} states={state.nodes} notes={notes}
+                       label={isFlow ? "Desenho do fluxo com o estado de cada tarefa" : undefined} />
+          ) : (
+            <p className="empty">Carregando o desenho…</p>
+          )}</div>
         <div className="run-side">
           {showDecision && (
             <DecisionForm payload={payload!} draft={draft} onDraft={setDraft} onSubmit={answer} sending={sending} error={answerError} />

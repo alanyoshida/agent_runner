@@ -222,10 +222,12 @@ class HttpOpenCodeAPI:
         return [q for q in data if q.get("sessionID") == session_id]
 
     def send_prompt(self, session_id: str, text: str, *, message_id: str, model: dict | None = None,
-                    tools: dict[str, bool] | None = None) -> None:
+                    tools: dict[str, bool] | None = None, agent: str | None = None) -> None:
         body: dict[str, Any] = {"messageID": message_id, "parts": [{"type": "text", "text": text}]}
         if model:
             body["model"] = model
+        if agent:
+            body["agent"] = agent  # agente do opencode.json do Run (fluxos declarados, design D6)
         if tools is not None:
             body["tools"] = tools
         self._check(self._client.post(f"/session/{session_id}/prompt_async", json=body), "prompt_async")
@@ -281,11 +283,14 @@ class SessionDriver:
         return any(m["info"]["id"].endswith(suffix) for m in self.api.messages(session_id) if m["info"].get("role") == "user")
 
     def send(self, session_id: str, send_key: str, text: str, *, model: dict | None = None,
-             tools: dict[str, bool] | None = None) -> bool:
+             tools: dict[str, bool] | None = None, agent: str | None = None) -> bool:
         """Envia uma mensagem uma única vez por chave de envio. Devolve False se ela já tinha sido enviada."""
         if self.already_sent(session_id, send_key):
             return False
-        self.api.send_prompt(session_id, text, message_id=message_id(send_key), model=model, tools=tools)
+        if agent:
+            self.api.send_prompt(session_id, text, message_id=message_id(send_key), model=model, tools=tools, agent=agent)
+        else:
+            self.api.send_prompt(session_id, text, message_id=message_id(send_key), model=model, tools=tools)
         return True
 
     def answer(self, session_id: str, request_id: str, answers: list[list[str]]) -> bool:
