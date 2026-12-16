@@ -37,6 +37,11 @@ test('dist limpo passa, com link externo comum e canonical', () => {
 	assert.match(r.saida, /check-dist ok: 6 páginas/);
 });
 
+test('links internos relativos e absolutos que existem passam', () => {
+	const r = rodar(montarDist('<a href="../comecar/#passos">x</a><a href="/agent_runner/roadmap/">y</a><a href="#topo">z</a><a href="mailto:a@b.c">m</a>'));
+	assert.equal(r.status, 0, r.saida);
+});
+
 const casos = [
 	['imagem de outra origem', '<img src="https://cdn.exemplo.com/x.png">', /outra origem/],
 	['source de outra origem no srcset', '<picture><source srcset="https://cdn.exemplo.com/x.webp 1x"></picture>', /outra origem/],
@@ -45,6 +50,8 @@ const casos = [
 	['caminho fora do base com aspas simples', "<img src='/x.png'>", /fora do base/],
 	['script de outra origem com aspas simples', "<script src='https://unpkg.com/x.js'></script>", /outra origem/],
 	['imagem interna inexistente só no srcset', '<img srcset="/agent_runner/_astro/falta.webp 2x">', /imagem inexistente/],
+	['link relativo quebrado', '<a href="comecar/">x</a>', /link interno quebrado: comecar\//],
+	['link absoluto interno quebrado', '<a href="/agent_runner/comecarr/">x</a>', /link interno quebrado/],
 ];
 
 for (const [nome, html, esperado] of casos) {

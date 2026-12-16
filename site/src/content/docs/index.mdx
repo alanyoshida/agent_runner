@@ -32,7 +32,7 @@ O ORCstrator orquestra agentes de código [OpenCode](https://opencode.ai) sobre 
 		Cada frente tem o próprio container, sem capabilities, limitado a 2 CPUs, 2 GB de memória e 512 processos. O agente trabalha num clone; o repositório original só recebe uma branch no fim.
 	</Card>
 	<Card title="A chave real fica no gateway" icon="seti:lock">
-		O provedor de LLM só é acessado pelo gateway LiteLLM. O sandbox recebe chaves virtuais, uma por papel, revogadas quando a frente termina.
+		O provedor de LLM só é acessado pelo gateway LiteLLM. Cada papel tem a própria chave virtual, com orçamento, revogada quando a frente termina. Só as do Dev e do Revisor entram no sandbox.
 	</Card>
 	<Card title="Orçamento por papel" icon="setting">
 		Dev, Revisor e Agente de Produto têm cada um modelo e teto de gasto próprios, cobrados no gateway. Sem preço conhecido para o modelo, a frente se recusa a começar.
@@ -47,7 +47,7 @@ O ORCstrator orquestra agentes de código [OpenCode](https://opencode.ai) sobre 
 		Aprovações, ajustes e respostas ficam no histórico e no relatório com autor e horário. No servidor do time, o autor é a pessoa logada pelo Keycloak.
 	</Card>
 	<Card title="Nada de terceiros no navegador" icon="laptop">
-		A interface local e o painel servem tudo da própria origem, escutam só em loopback e funcionam sem internet.
+		A interface local e o painel servem tudo da própria origem, escutam em loopback por padrão e funcionam sem internet.
 	</Card>
 </CardGrid>
 

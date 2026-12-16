@@ -3,11 +3,12 @@
 // - todo caminho absoluto interno respeita o base (/agent_runner/);
 // - nenhum recurso embutido (script, estilo, fonte, imagem, mídia, iframe) vem de outra origem,
 //   inclusive url() e @import em <style> e style="" e import() literal em JS; links <a> podem;
-// - toda imagem interna (src e srcset) existe em dist/.
-// Não confere URL montada em JS em tempo de execução nem links relativos.
+// - toda imagem interna (src e srcset) existe em dist/;
+// - todo link <a> interno, relativo ou absoluto, aponta para algo que existe em dist/.
+// Não confere URL montada em JS em tempo de execução.
 // CHECK_DIST_DIR troca o diretório conferido (usado nos testes).
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const BASE = '/agent_runner/';
@@ -82,6 +83,15 @@ for (const arquivo of paginas) {
 	}
 	for (const [, url] of html.matchAll(/@import\s+(?:url\()?["']?([^"')\s]+)/gi)) {
 		if (EXTERNO.test(url)) falhas.push(`${onde}: @import de outra origem: ${url}`);
+	}
+	// Links <a> internos: resolvidos a partir do endereço da página, como o navegador faz.
+	const pagina = new URL(BASE + onde.split(sep).join('/'), 'http://site');
+	for (const [tag] of html.matchAll(/<a\b[^>]*>/gi)) {
+		for (const href of attr(tag, 'href')) {
+			if (!href || href.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) continue;
+			const alvo = new URL(href, pagina);
+			if (!alvo.pathname.startsWith(BASE) || !noDist(alvo.pathname)) falhas.push(`${onde}: link interno quebrado: ${href}`);
+		}
 	}
 	for (const [tag] of html.matchAll(/<img\b[^>]*>/gi)) {
 		for (const url of [...attr(tag, 'src'), ...attr(tag, 'srcset').flatMap(urlsDoSrcset)]) {
