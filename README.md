@@ -2,6 +2,7 @@
 
 [![status](https://img.shields.io/badge/status-v0%20experimental-orange)](factory/README.md)
 [![licença](https://img.shields.io/badge/licen%C3%A7a-MIT-yellow)](LICENSE)
+[![site](https://img.shields.io/badge/site-GitHub%20Pages-222222?logo=githubpages&logoColor=white)](https://alanyoshida.github.io/agent_runner/)
 [![Python](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](factory/.python-version)
 [![uv](https://img.shields.io/badge/uv-0.13-DE5FE9?logo=uv&logoColor=white)](https://docs.astral.sh/uv/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-1.2-1C3C3C?logo=langchain&logoColor=white)](https://github.com/langchain-ai/langgraph)
@@ -15,6 +16,8 @@
 [![Agent Protocol](https://img.shields.io/badge/Agent%20Protocol-0.1.6-555555)](https://github.com/langchain-ai/agent-protocol)
 
 Orquestrador de agentes de código (OpenCode) sobre LangGraph. Hoje ele traz uma **fábrica de software**: um item de roadmap entra, agentes escrevem as specs e o código num sandbox Docker, uma pessoa aprova nos pontos de decisão, e sai uma branch pronta para integrar.
+
+Site: <https://alanyoshida.github.io/agent_runner/> (vantagens, arquitetura e um tour com telas de uma execução real).
 
 ## Arquitetura
 
