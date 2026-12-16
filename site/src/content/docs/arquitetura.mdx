@@ -57,7 +57,7 @@ flowchart TB
 ```
 
 - **Dois jeitos de entrar, um grafo só.** A interface local fala com o `langgraph dev`; o painel é servido pelo `factory serve`, que guarda tudo em Postgres e exige login. Os dois executam o mesmo grafo da frente.
-- **O sandbox não vê a chave real.** Ele só alcança o gateway pela rede `orcfactory-net`, com as chaves virtuais do Dev e do Revisor. Cada chave tem orçamento e é revogada no fim da frente. O container roda sem capabilities, com CPU, memória e processos limitados.
+- **O sandbox não vê a chave real.** Ele fala com o gateway pela rede `orcfactory-net`, com as chaves virtuais do Dev e do Revisor. Cada chave tem orçamento e é revogada no fim da frente. O container roda sem capabilities, com CPU, memória e processos limitados.
 - **O alvo só recebe uma branch.** O agente trabalha num clone em `factory/runs/<run-id>/workspace`, montado no sandbox. No fim, a frente traz a branch `factory/<run-id>` para o repositório-alvo, sem mexer nas outras.
 
 ## Portas
@@ -75,7 +75,7 @@ Todas escutam só em `127.0.0.1`.
 
 ## Limites de confiança
 
-- **Rede.** Os sandboxes ficam na rede Docker `orcfactory-net` e alcançam o gateway por ela. Cada sandbox também publica uma porta própria em `127.0.0.1`, para o grafo conduzir as sessões do OpenCode, protegidas por uma senha gerada por frente.
+- **Rede.** Os sandboxes ficam na rede Docker `orcfactory-net` e alcançam o gateway por ela. Cada sandbox também publica uma porta própria em `127.0.0.1`, para o grafo conduzir as sessões do OpenCode, protegidas por uma senha gerada por frente. A saída para a internet **não** é bloqueada: o OpenCode instala dependências e pode usar `webfetch`. Impor um escopo de rede ao sandbox está no roadmap.
 - **Chaves.**
   - **A chave do provedor** existe só no container do LiteLLM.
   - **A chave mestra** do gateway fica no host e serve para criar e revogar as chaves virtuais.

@@ -32,7 +32,7 @@ Toda pausa traz `tipo`, `contexto`, as respostas aceitas, um exemplo e as **aç�
 
 | `tipo` | Quando | Respostas |
 |---|---|---|
-| `pergunta` | o Dev perguntou algo que o Agente de Produto não achou no item nem no resumo | `{"respostas": [["Opção"], ["texto livre"]]}`: uma lista por pergunta, na ordem |
+| `pergunta` | o Dev perguntou algo que o Agente de Produto não achou no item nem no resumo | `{"respostas": [["Opção"], ["texto livre"]]}`: uma lista por pergunta marcada como “aguardando você”, na ordem |
 | `aprovacao_specs` | o propose foi conferido e o Produto fez a pré-revisão. O contexto traz a proposal, as specs e as divergências | `{"decisao": "aprovar"}`, `{"decisao": "ajustar", "orientacao": "..."}` ou `{"decisao": "rejeitar"}` |
 | `revisao_esgotada` | o Revisor devolveu a implementação pela 3ª vez | `{"decisao": "aceitar"}`, `{"decisao": "mais_uma_volta", "orientacao": "..."}` ou `{"decisao": "abandonar"}` |
 | `falha_etapa` | uma etapa terminou em erro, tempo esgotado ou incompleta, ou o operador a interrompeu. `orcamento_esgotado` indica falta de orçamento | `{"decisao": "tentar_de_novo", "orientacao": "(opcional)"}` ou `{"decisao": "abandonar"}` |
@@ -43,7 +43,7 @@ Durante a pausa, o sandbox nunca é removido, e o tempo parado não conta no lim
 
 | Estado | Como se chega |
 |---|---|
-| `pronta para integrar` | o Revisor aprovou, ou você aceitou a implementação. A branch foi entregue ao alvo |
+| `pronta para integrar` | o Revisor aprovou, ou você aceitou a implementação. A branch vai para o alvo; se já existir lá uma branch com o mesmo nome, ou o `git fetch` falhar, ela fica só no clone e o relatório diz isso |
 | `abandonada` | você rejeitou as specs, ou abandonou a frente na revisão esgotada |
 | `falha` | o item era inválido, o provisionamento falhou, o sandbox se perdeu, ou você abandonou depois de uma falha de etapa |
 

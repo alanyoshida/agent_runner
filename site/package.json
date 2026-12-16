@@ -8,7 +8,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "check": "astro build && node scripts/check-dist.mjs"
+    "check": "node --test scripts/check-dist.test.mjs && astro build && node scripts/check-dist.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.3",

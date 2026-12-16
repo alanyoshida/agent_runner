@@ -1,14 +1,17 @@
 // Confere o site construído em dist/ antes de publicar no GitHub Pages:
 // - as páginas do menu existem;
 // - todo caminho absoluto interno respeita o base (/agent_runner/);
-// - nenhum script, folha de estilo ou fonte vem de outra origem;
-// - toda imagem interna existe em dist/.
+// - nenhum recurso embutido (script, estilo, fonte, imagem, mídia, iframe) vem de outra origem,
+//   inclusive url() e @import em <style> e style="" e import() literal em JS; links <a> podem;
+// - toda imagem interna (src e srcset) existe em dist/.
+// Não confere URL montada em JS em tempo de execução nem links relativos.
+// CHECK_DIST_DIR troca o diretório conferido (usado nos testes).
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const BASE = '/agent_runner/';
-const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
+const DIST = process.env.CHECK_DIST_DIR || fileURLToPath(new URL('../dist/', import.meta.url));
 const ROTAS = [
 	'index.html',
 	'arquitetura/index.html',
@@ -48,26 +51,42 @@ for (const arquivo of paginas) {
 	const html = readFileSync(arquivo, 'utf8');
 	const onde = relative(DIST, arquivo);
 
-	for (const [, , url] of html.matchAll(/\s(href|src)="([^"]*)"/g)) {
+	// Atributos com aspas duplas ou simples.
+	const attr = (texto, nome) => [...texto.matchAll(new RegExp(`\\s${nome}=(?:"([^"]*)"|'([^']*)')`, 'gi'))]
+		.map((m) => m[1] ?? m[2]);
+	const urlsDoSrcset = (srcset) => srcset.split(',').map((s) => s.trim().split(/\s+/)[0]).filter(Boolean);
+
+	for (const url of [...attr(html, 'href'), ...attr(html, 'src')]) {
 		if (url.startsWith('/') && !url.startsWith('//') && !url.startsWith(BASE)) {
 			falhas.push(`${onde}: caminho fora do base: ${url}`);
 		}
 	}
-	for (const [, srcset] of html.matchAll(/\ssrcset="([^"]*)"/g)) {
-		for (const url of srcset.split(',').map((s) => s.trim().split(/\s+/)[0])) {
-			if (url.startsWith('/') && !url.startsWith(BASE)) falhas.push(`${onde}: srcset fora do base: ${url}`);
+	for (const srcset of attr(html, 'srcset')) {
+		for (const url of urlsDoSrcset(srcset)) {
+			if (url.startsWith('/') && !url.startsWith('//') && !url.startsWith(BASE)) falhas.push(`${onde}: srcset fora do base: ${url}`);
 		}
 	}
-	for (const [tag] of html.matchAll(/<(script|link|iframe)\b[^>]*>/gi)) {
-		const url = tag.match(/\s(?:src|href)="([^"]*)"/i)?.[1] ?? '';
-		const ehCanonical = /\srel="(canonical|alternate|sitemap|me)"/i.test(tag);
-		if (EXTERNO.test(url) && !ehCanonical) falhas.push(`${onde}: recurso de outra origem: ${tag.slice(0, 160)}`);
+	// Recursos embutidos: o navegador do leitor busca sozinho, então nada de outra origem.
+	for (const [tag, nome] of html.matchAll(/<(script|link|iframe|img|source|video|audio|track|embed|object)\b[^>]*>/gi)) {
+		if (nome.toLowerCase() === 'link' && /\srel=["']?(canonical|alternate|sitemap|me)\b/i.test(tag)) continue;
+		const urls = [...attr(tag, 'src'), ...attr(tag, 'href'), ...attr(tag, 'data'), ...attr(tag, 'poster'),
+			...attr(tag, 'srcset').flatMap(urlsDoSrcset)];
+		if (urls.some((u) => EXTERNO.test(u))) falhas.push(`${onde}: recurso de outra origem: ${tag.slice(0, 160)}`);
+	}
+	// CSS dentro do HTML: blocos <style> e atributos style="".
+	const cssInline = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).concat(attr(html, 'style'));
+	for (const css of cssInline) {
+		for (const [, url] of css.matchAll(/url\(\s*["']?((?:https?:)?\/\/[^"')\s]+)/gi)) {
+			falhas.push(`${onde}: url() de outra origem: ${url}`);
+		}
 	}
 	for (const [, url] of html.matchAll(/@import\s+(?:url\()?["']?([^"')\s]+)/gi)) {
 		if (EXTERNO.test(url)) falhas.push(`${onde}: @import de outra origem: ${url}`);
 	}
-	for (const [, url] of html.matchAll(/<img\b[^>]*\ssrc="([^"]*)"/gi)) {
-		if (url.startsWith(BASE) && !noDist(url)) falhas.push(`${onde}: imagem inexistente: ${url}`);
+	for (const [tag] of html.matchAll(/<img\b[^>]*>/gi)) {
+		for (const url of [...attr(tag, 'src'), ...attr(tag, 'srcset').flatMap(urlsDoSrcset)]) {
+			if (url.startsWith(BASE) && !noDist(url)) falhas.push(`${onde}: imagem inexistente: ${url}`);
+		}
 	}
 }
 
