@@ -1,5 +1,26 @@
 ---
 title: Roadmap
+description: O que já foi entregue e para onde o ORCstrator vai.
 ---
 
-Em construção.
+import { Aside } from '@astrojs/starlight/components';
+
+O projeto é planejado com [OpenSpec](https://github.com/Fission-AI/OpenSpec). As specs vigentes ficam em [`openspec/specs/`](https://github.com/alanyoshida/agent_runner/tree/main/openspec/specs) e as changes entregues em [`openspec/changes/archive/`](https://github.com/alanyoshida/agent_runner/tree/main/openspec/changes/archive).
+
+## Entregue
+
+1. **`spike-headless-opencode`**: um agente OpenCode headless num container, levado de propose a apply pela API HTTP, sem ninguém no terminal.
+2. **`add-front-graph`**: a frente de trabalho como grafo LangGraph, com Agente de Produto, Revisor, conferência por artefato e pausas humanas.
+3. **`add-run-server-and-panel`**: servidor de execuções com Postgres, painel no navegador, login OIDC e retomada depois de reinício.
+4. **`add-local-ui`**: interface local com o grafo ao vivo, o chat de cada agente e um formulário para cada pausa.
+
+## Próximos passos
+
+<Aside type="caution" title="Ainda não disponível na main">
+Os itens abaixo estão em desenvolvimento. Hoje, o que funciona é a fábrica de software descrita no resto deste site.
+</Aside>
+
+- **Fluxos declarados.** A topologia vira dado: um fluxo em YAML montado com uma paleta pequena (agente, portão humano, para-cada, repetir-até e agregador), sobre agentes cadastrados e versionados. O primeiro exemplo é um fluxo de reconhecimento de rede.
+- **Agendamento.** Execuções agendadas, com variáveis diferentes por agenda e portões que a própria agenda pode pré-aprovar.
+- **Canvas de edição.** Um editor gráfico que lê e grava o mesmo YAML.
+- **Engajamentos com escopo de rede.** Escopo de rede imposto pelo sandbox, fila de sandboxes e permissão por cliente.
