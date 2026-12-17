@@ -1,0 +1,89 @@
+---
+title: Começar
+description: Suba a fábrica na sua máquina e rode a primeira frente sobre um repositório de exemplo.
+---
+
+import { Steps, Aside, LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+Você precisa de:
+
+- Docker com Compose;
+- [`uv`](https://docs.astral.sh/uv/);
+- Node 24;
+- uma chave de provedor de LLM.
+
+Rode todos os comandos na raiz do repositório.
+
+<Steps>
+
+1. Clone o repositório e crie a configuração do provedor. O arquivo fica fora do git.
+
+   ```bash
+   git clone https://github.com/alanyoshida/agent_runner.git && cd agent_runner
+   cp factory/.env.example factory/.env
+   ```
+
+   No `factory/.env`, preencha `LLM_PROVIDER_MODEL`, `LLM_PROVIDER_API_KEY`, `LLM_PROVIDER_API_BASE` (se precisar) e os preços `LLM_*_COST_PER_TOKEN`.
+
+2. Gere os segredos locais e suba o gateway:
+
+   ```bash
+   uv run --project factory factory gateway init
+   uv run --project factory factory gateway up
+   ```
+
+3. Construa a imagem do agente e a interface local:
+
+   ```bash
+   docker build -t orcfactory-agent:0.1 -f factory/docker/Dockerfile.agent factory/docker
+   npm --prefix factory/ui ci && npm --prefix factory/ui run build
+   ```
+
+4. Confira tudo. O `doctor` checa o gateway, o preço de cada papel e a imagem do agente:
+
+   ```bash
+   uv run --project factory factory doctor
+   ```
+
+5. Crie um repositório-alvo de exemplo, um CLI de tarefas com OpenSpec inicializado:
+
+   ```bash
+   uv run --project factory factory toy-repo /tmp/alvo-todo
+   ```
+
+6. Em dois terminais, suba o servidor do grafo e a interface:
+
+   ```bash
+   uv run --project factory langgraph dev --config factory/langgraph.json --no-browser --no-reload
+   ```
+
+   ```bash
+   uv run --project factory factory ui
+   ```
+
+7. Abra `http://127.0.0.1:8710` e clique em **Nova frente**. Cole o item de `factory/fixtures/item.md` e informe `/tmp/alvo-todo` como repositório. A frente para quando precisar de você.
+
+</Steps>
+
+<Aside type="caution" title="Preço do modelo">
+Quando o LiteLLM não conhece o modelo, os preços no `.env` são obrigatórios. Sem preço, o gasto fica zero, o orçamento não corta nada, e por isso a frente se recusa a provisionar.
+</Aside>
+
+<Aside type="tip" title="Por que o --no-reload">
+Sem ele, o `langgraph dev` reinicia a cada arquivo que o agente grava no workspace da frente.
+</Aside>
+
+## Próximos passos
+
+<CardGrid>
+	<LinkCard
+		title="Servidor de execuções e painel"
+		href="https://github.com/alanyoshida/agent_runner/blob/main/factory/README.md#servidor-de-execuções-e-painel"
+		description="Para um time: Postgres, login no Keycloak e a API pelo Agent Protocol."
+	/>
+	<LinkCard
+		title="Responder às interrupções"
+		href="https://github.com/alanyoshida/agent_runner/blob/main/factory/README.md#responder-às-interrupções"
+		description="Os formatos de resposta, as ações de formulário e a autoria."
+	/>
+</CardGrid>

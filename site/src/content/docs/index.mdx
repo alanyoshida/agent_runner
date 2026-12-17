@@ -1,0 +1,62 @@
+---
+title: ORCstrator
+description: Agentes de código com garantias. Cada um trabalha num sandbox, com orçamento, aprovação humana e conferência por artefato.
+template: splash
+hero:
+  tagline: Agentes de código com garantias. Cada um trabalha num sandbox, com orçamento, aprovação humana e conferência por artefato.
+  actions:
+    - text: Começar
+      link: comecar/
+      icon: right-arrow
+    - text: Ver o tour
+      link: tour/
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+O ORCstrator orquestra agentes de código [OpenCode](https://opencode.ai) sobre [LangGraph](https://github.com/langchain-ai/langgraph). Hoje ele traz uma **fábrica de software**:
+
+1. Um item de roadmap entra.
+2. Os agentes escrevem as specs ([OpenSpec](https://github.com/Fission-AI/OpenSpec)) e o código num sandbox Docker.
+3. Uma pessoa decide nos pontos de aprovação.
+4. Sai uma branch pronta para integrar.
+
+## Vantagens
+
+<CardGrid>
+	<Card title="Conferência por artefato" icon="approve-check">
+		Uma etapa só termina quando os arquivos provam o resultado: a change passa no `openspec validate`, as tarefas estão marcadas e os testes passam. O que o agente diz não basta.
+	</Card>
+	<Card title="Um sandbox por frente" icon="seti:docker">
+		Cada frente tem o próprio container, sem capabilities, limitado a 2 CPUs, 2 GB de memória e 512 processos. O agente trabalha num clone; o repositório original só recebe uma branch no fim.
+	</Card>
+	<Card title="A chave real fica no gateway" icon="seti:lock">
+		O provedor de LLM só é acessado pelo gateway LiteLLM. Cada papel tem a própria chave virtual, com orçamento, revogada quando a frente termina. Só as do Dev e do Revisor entram no sandbox.
+	</Card>
+	<Card title="Orçamento por papel" icon="setting">
+		Dev, Revisor e Agente de Produto têm cada um modelo e teto de gasto próprios, cobrados no gateway. Sem preço conhecido para o modelo, a frente se recusa a começar.
+	</Card>
+	<Card title="Pausa humana sem pressa" icon="comment">
+		Nas aprovações, o sandbox continua de pé e o tempo parado não conta no limite da etapa. A pessoa responde quando puder.
+	</Card>
+	<Card title="Retoma depois de um reinício" icon="random">
+		Se o servidor reiniciar, a frente continua de onde parou, no mesmo sandbox e na mesma sessão do agente, sem reenviar comandos.
+	</Card>
+	<Card title="Toda decisão tem autor" icon="pencil">
+		Aprovações, ajustes e respostas ficam no histórico e no relatório com autor e horário. No servidor do time, o autor é a pessoa logada pelo Keycloak.
+	</Card>
+	<Card title="Nada de terceiros no navegador" icon="laptop">
+		A interface local e o painel servem tudo da própria origem, escutam em loopback por padrão e funcionam sem internet.
+	</Card>
+</CardGrid>
+
+## Para quem é
+
+Para equipes técnicas que querem automatizar fluxos com agentes de código sem perder o controle: saber o que o agente fez, quanto gastou e quem aprovou cada passo, e poder repetir.
+
+<CardGrid>
+	<LinkCard title="Arquitetura" href="arquitetura/" description="As peças, como se falam e onde ficam os limites de confiança." />
+	<LinkCard title="Como funciona a frente" href="como-funciona/" description="O grafo, as pausas e as respostas que cada uma aceita." />
+	<LinkCard title="Código no GitHub" href="https://github.com/alanyoshida/agent_runner" description="alanyoshida/agent_runner, licença MIT." />
+</CardGrid>

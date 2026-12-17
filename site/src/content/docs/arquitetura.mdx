@@ -1,0 +1,86 @@
+---
+title: Arquitetura
+description: As peças do ORCstrator, como se falam e onde ficam os limites de confiança.
+---
+
+```mermaid
+flowchart TB
+    pessoa(["Operador no navegador"])
+
+    subgraph entrada["Entrada · só 127.0.0.1"]
+        direction LR
+        subgraph local["Interface local · uma pessoa"]
+            direction LR
+            ui["factory ui<br/>:8710"] --> lgdev["langgraph dev<br/>:2024"]
+        end
+        subgraph time["Servidor de execuções · time"]
+            direction LR
+            serve["factory serve<br/>:4420 · painel + API"]
+            sdb[("Postgres :4421<br/>checkpoints e eventos")]
+            kc["Keycloak<br/>OIDC"]
+            serve --- sdb
+            serve -. valida login .- kc
+        end
+    end
+
+    subgraph motor["Execução · host"]
+        direction LR
+        grafo{{"Grafo da frente<br/>LangGraph"}}
+        produto["Agente de Produto<br/>chamada direta, sem ferramentas"]
+        runs[("factory/runs/run-id<br/>clone, relatório, sessões")]
+        alvo[("Repositório-alvo")]
+        grafo --> produto
+        alvo -- clone --> runs
+        runs -- "branch factory/run-id" --> alvo
+    end
+
+    subgraph net["Docker · rede orcfactory-net"]
+        direction LR
+        sandbox["Sandbox da frente<br/>opencode serve + OpenSpec<br/>Dev e Revisor"]
+        litellm["Gateway LiteLLM :4410<br/>chave virtual por papel"]
+        ldb[("Postgres<br/>chaves e gastos")]
+        sandbox -- chave virtual --> litellm
+        litellm --- ldb
+    end
+
+    llm(["Provedor de LLM"])
+
+    pessoa --> ui
+    pessoa --> serve
+    lgdev --> grafo
+    serve --> grafo
+    grafo -- "sessões por HTTP,<br/>conferências por docker exec" --> sandbox
+    runs -- "volume /workspace" --- sandbox
+    grafo -- "chave mestra: cria e revoga chaves" --> litellm
+    produto -- chave virtual --> litellm
+    litellm -- chave real --> llm
+```
+
+- **Dois jeitos de entrar, um grafo só.** A interface local fala com o `langgraph dev`; o painel é servido pelo `factory serve`, que guarda tudo em Postgres e exige login. Os dois executam o mesmo grafo da frente.
+- **O sandbox não vê a chave real.** Ele fala com o gateway pela rede `orcfactory-net`, com as chaves virtuais do Dev e do Revisor. Cada chave tem orçamento e é revogada no fim da frente. O container roda sem capabilities, com CPU, memória e processos limitados.
+- **O alvo só recebe uma branch.** O agente trabalha num clone em `factory/runs/<run-id>/workspace`, montado no sandbox. No fim, a frente traz a branch `factory/<run-id>` para o repositório-alvo, sem mexer nas outras.
+
+## Portas
+
+Todas escutam só em `127.0.0.1`.
+
+| Porta | Serviço |
+|---|---|
+| `4410` | gateway LiteLLM (projeto compose `orcfactory`) |
+| `2024` | `langgraph dev` |
+| `8710` | interface local |
+| `4420` | servidor de execuções e painel |
+| `4421` | Postgres do servidor |
+| `4430` | Keycloak de desenvolvimento (realm `factory-dev`) |
+
+## Limites de confiança
+
+- **Rede.** Os sandboxes ficam na rede Docker `orcfactory-net` e alcançam o gateway por ela. Cada sandbox também publica uma porta própria em `127.0.0.1`, para o grafo conduzir as sessões do OpenCode, protegidas por uma senha gerada por frente. A saída para a internet **não** é bloqueada: o OpenCode instala dependências e pode usar `webfetch`. Impor um escopo de rede ao sandbox está no roadmap.
+- **Chaves.**
+  - **A chave do provedor** existe só no container do LiteLLM.
+  - **A chave mestra** do gateway fica no host e serve para criar e revogar as chaves virtuais.
+  - **As chaves virtuais** de cada papel entram no sandbox por um arquivo de ambiente, que é apagado assim que o container sobe.
+- **Container.** O sandbox roda com o usuário do host, com `--cap-drop ALL` e `no-new-privileges`, e limitado a 2 CPUs, 2 GB de memória e 512 processos.
+- **Repositório-alvo.** O agente nunca mexe no original. Ele trabalha num clone dentro de `factory/runs/<run-id>/workspace`. No fim, a frente só faz `git fetch` da branch `factory/<run-id>` para o alvo.
+- **Navegador.** A interface local e o painel não carregam nada de terceiros. As credenciais dos sandboxes ficam no backend e nunca chegam ao navegador.
+- **Login.** O servidor de execuções exige OIDC no Keycloak, com o papel `factory-operator`. Não existe modo sem login. Um endereço público `http` fora de loopback é recusado na subida; para o time, ponha um proxy com TLS na frente.

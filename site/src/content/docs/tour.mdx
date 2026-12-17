@@ -1,0 +1,120 @@
+---
+title: Tour
+description: Uma frente real, tela a tela, na interface local e no painel do servidor.
+---
+
+import { Image } from 'astro:assets';
+import { Aside } from '@astrojs/starlight/components';
+
+import localNova from '../../assets/screens/local-nova.png';
+import localGrafo from '../../assets/screens/local-grafo.png';
+import localFrentes from '../../assets/screens/local-frentes.png';
+import localAprovacao from '../../assets/screens/local-aprovacao.png';
+import localAjuste from '../../assets/screens/local-ajuste.png';
+import localChat from '../../assets/screens/local-chat.png';
+import localRelatorio from '../../assets/screens/local-relatorio.png';
+import localDiff from '../../assets/screens/local-diff.png';
+import painelLogin from '../../assets/screens/painel-login.png';
+import painelExecucoes from '../../assets/screens/painel-execucoes.png';
+import painelExecucao from '../../assets/screens/painel-execucao.png';
+
+As telas abaixo vêm de duas frentes reais sobre o repositório de exemplo do projeto
+(um CLI `todo` em Python). Os agentes usaram um modelo de baixo custo via gateway, e a frente
+da interface local custou US$ 0,0226 do item até o código revisado.
+
+<Aside>
+  As duas interfaces mostram o mesmo grafo e pedem as mesmas decisões. A interface local roda
+  na sua máquina, sobre o `langgraph dev`. O painel é o servidor multiusuário, com login OIDC
+  e registro de quem decidiu.
+</Aside>
+
+## Interface local
+
+<figure>
+  <Image src={localNova} alt="Formulário 'Nova frente' com o repositório-alvo, o item do roadmap em Markdown com id e título, e o resumo de decisões." />
+  <figcaption>
+    Você começa uma frente com o repositório-alvo e um item do roadmap. O resumo de decisões
+    é opcional e chega ao Dev e ao Agente de Produto como contexto.
+  </figcaption>
+</figure>
+
+<figure>
+  <Image src={localGrafo} alt="Página da frente em andamento: à esquerda o grafo com os nós já percorridos destacados, à direita a aba Dev com a conversa do agente." />
+  <figcaption>
+    Durante a execução, o grafo mostra em que nó a frente está. As abas Dev, Revisor e Produto
+    mostram o que cada agente fez: Dev e Revisor no sandbox da frente, o Produto por chamada direta
+    ao gateway.
+  </figcaption>
+</figure>
+
+<figure>
+  <Image src={localFrentes} alt="Lista de frentes com uma frente em pausa na aprovação das specs, na etapa propose, com o gasto ao lado." />
+  <figcaption>
+    A lista destaca as frentes que esperam por você, com a etapa e o gasto até ali.
+  </figcaption>
+</figure>
+
+<figure>
+  <Image src={localAprovacao} alt="Pausa de aprovação das specs: a pré-revisão do Agente de Produto marcada como divergente, com os pontos encontrados, e a proposal.md da change." />
+  <figcaption>
+    Antes de qualquer código, você aprova as specs. O Agente de Produto já fez uma pré-revisão
+    e aponta decisões sem fonte e o que ficou fora do escopo.
+  </figcaption>
+</figure>
+
+<figure>
+  <Image src={localAjuste} alt="Formulário de decisão com a opção 'Ajustar (com orientação)' marcada e um texto pedindo um cenário a mais na spec." />
+  <figcaption>
+    Você pode aprovar, rejeitar ou ajustar. No ajuste, sua orientação volta para o Dev, que
+    refaz as specs e pede a sua aprovação de novo.
+  </figcaption>
+</figure>
+
+<figure>
+  <Image src={localChat} alt="Aba Dev de uma frente encerrada com a transcrição gravada: o pedido da frente, o carregamento da skill openspec-propose e os comandos bash executados no sandbox." />
+  <figcaption>
+    A transcrição de cada agente fica gravada, com as ferramentas e os comandos que ele usou.
+  </figcaption>
+</figure>
+
+<figure>
+  <Image src={localRelatorio} alt="Relatório da frente: estado final 'pronta para integrar', branch criada, gasto por papel e tabela de etapas com resultado, tempo ativo, ferramentas e tokens." />
+  <figcaption>
+    No fim, o relatório traz o estado final, a branch, o gasto por papel e cada etapa com tempo,
+    ferramentas e tokens. A tentativa que falhou também aparece.
+  </figcaption>
+</figure>
+
+<figure>
+  <Image src={localDiff} alt="Aba Diff com os arquivos alterados na branch da frente e o diff de todo/cli.py aberto, mostrando o novo subcomando done." />
+  <figcaption>
+    O diff mostra a branch da frente contra o commit de partida: os artefatos OpenSpec, os
+    testes e o código. A integração na sua branch principal fica com você.
+  </figcaption>
+</figure>
+
+## Painel do servidor
+
+<figure>
+  <Image src={painelLogin} alt="Tela de login do Keycloak de desenvolvimento do realm 'Fábrica (desenvolvimento)'." />
+  <figcaption>
+    O painel exige login OIDC. Para desenvolver, o projeto traz um Keycloak local com um realm
+    e usuários de exemplo.
+  </figcaption>
+</figure>
+
+<figure>
+  <Image src={painelExecucoes} alt="Página de execuções do painel: à esquerda a lista de pendências com uma aprovação de specs, à direita a tabela de execuções com situação, etapa, gasto e início." />
+  <figcaption>
+    As pendências ficam separadas das execuções: o que espera por uma decisão sua aparece
+    primeiro, com quem começou cada frente.
+  </figcaption>
+</figure>
+
+<figure>
+  <Image src={painelExecucao} alt="Página de uma execução no painel: gasto total e por papel, grafo com a legenda de estados, e o bloco de decisão pendente com a proposal e a lista de artefatos." />
+  <figcaption>
+    A página da execução acompanha a frente ao vivo e mostra o gasto por papel. A decisão
+    pendente fica ao lado do grafo, e o servidor registra quem decidiu.
+  </figcaption>
+</figure>
